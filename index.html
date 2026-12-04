@@ -417,6 +417,8 @@ function rToday(){
   const stuck=stuckBatches(),ab=activeBatches();
   const warnB=ab.filter(b=>b.target&&curStage(b)>=0&&diffDays(b.target)<=7).sort((a,b)=>a.target.localeCompare(b.target));
   let h='';
+  if(!conn().url)h+=`<div class="card pad" style="margin-top:16px;border-color:var(--amber)"><b>⚠️ Belum tersambung ke Google Drive</b><p class="hint" style="margin:4px 0 10px">Data di perangkat ini belum sinkron dengan laptop/HP lain.</p><button class="btn" data-act="goSet">Sambungkan sekarang</button></div>`;
+  else if(IS_IOS&&!IS_STANDALONE)h+=`<div class="card pad" style="margin-top:16px"><b>📲 Pasang di layar iPhone</b><p class="hint" style="margin:4px 0 0">Tap <b>Share ⬆️ → Add to Home Screen</b> dari halaman ini. Ikonnya langsung tersambung &amp; sinkron.</p></div>`;
   const nLate=late.length+stLate.length,nToday=today.length+stToday.length;
   if(!nLate&&!nToday)h+=`<div class="card empty" style="margin-top:16px">🎉 Tidak ada yang jatuh tempo hari ini.</div>`;
   if(nLate)h+=`<h2 class="sec red">Telat <span class="n">${nLate}</span></h2>`+late.map(taskHTML).join('')+stLate.map(stageAlertHTML).join('');
@@ -717,6 +719,7 @@ document.addEventListener('click',e=>{
   switch(act){
     case'close':closeSheet();break;
     case'pickContact':pickContact();break;
+    case'goSet':goView('set',0);break;
     case'formWa':{const ph=normPhone(document.getElementById('fPhone').value);if(!ph){toast('Isi nomor WhatsApp dulu');document.getElementById('fPhone').focus();break}
       const who=document.getElementById('fWho').value.trim()||formWho,ttl=document.getElementById('fTitle').value.trim();
       window.open(waLink(ph,'Halo'+(who?' '+who:'')+(ttl?', mau follow up: '+ttl:'')),'_blank');break}
@@ -949,7 +952,7 @@ async function connSave(){
   if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)){alert('URL belum benar. Harus diawali https://script.google.com/macros/s/ dan diakhiri /exec');return}
   if(key.length<8){alert('Kunci terlalu pendek.');return}
   toast('Mengecek sambungan…','',null,20000);
-  try{const j=await api({action:'ping'},{url,key});setConn({url,key,email:j.email||''});toast('✓ Tersambung ke Google Drive'+(j.email?' ('+j.email+')':''));
+  try{const j=await api({action:'ping'},{url,key});setConn({url,key,email:j.email||''});keepHash();toast('✓ Tersambung ke Google Drive'+(j.email?' ('+j.email+')':''));
     S.log.unshift({id:uid(),u:Date.now(),msg:'Google Drive tersambung'});dirty=true;render();sync()}
   catch(e){alert('Belum bisa tersambung: '+e.message+'\n\nCek: URL Web App benar, KEY di Code.gs sama persis, dan akses Web App = "Anyone".')}
 }
@@ -995,11 +998,17 @@ function applyHash(){
   const k=h.match(/^#k=(.+)$/),old=h.match(/^#connect=(.+)$/);
   try{if(k)c={url:DEFAULT_URL,key:decodeURIComponent(k[1])};else if(old)c=JSON.parse(atob(decodeURIComponent(old[1])))}catch(e){}
   if(!c||!c.key)return false;
-  setConn({url:c.url||DEFAULT_URL,key:c.key});history.replaceState(null,'',location.pathname+location.search);
+  setConn({url:c.url||DEFAULT_URL,key:c.key});history.replaceState(null,'',location.pathname+location.search);keepHash();
   setTimeout(()=>toast('✓ Perangkat ini tersambung ke Google Drive Mombelly'),300);
   return true;
 }
-applyHash();
+/* iPhone: ikon "Add to Home Screen" punya penyimpanan sendiri, terpisah dari Safari.
+   Supaya ikon itu langsung tersambung, di Safari kunci disimpan di alamat (#k=…),
+   jadi ikut tersimpan saat Add to Home Screen. */
+const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const IS_STANDALONE=!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+function keepHash(){const k=conn().key;if(IS_IOS&&!IS_STANDALONE&&k){const h='#k='+encodeURIComponent(k);if(location.hash!==h)history.replaceState(null,'',location.pathname+location.search+h)}}
+applyHash();keepHash();
 window.addEventListener('hashchange',()=>{if(applyHash()){render();sync()}});
 
 /* QR code untuk menyambungkan HP */
