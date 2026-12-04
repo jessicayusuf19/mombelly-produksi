@@ -532,7 +532,7 @@ function taskForm(t,preset){
   <div class="fld"><label>Apa yang perlu di-follow up?</label><textarea id="fTitle" rows="2" placeholder="mis. Tanya Della hasil QC batch Dress Nursing">${esc(t.title)}</textarea></div>
   <div class="fld"><label>Ke siapa</label><div class="chips">${S.settings.people.map(p=>`<button class="chip ${formWho===p?'on':''}" data-pick="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     <input id="fWho" style="margin-top:8px" placeholder="atau ketik nama lain" value="${esc(formWho?'':t.who)}">
-    <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;padding:10px 12px">📇 Kontak</button>':''}</div>
+    <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;padding:10px 12px">📇 Kontak</button>':''}<button class="btn ghost" data-act="formWa" style="flex:0 0 auto;padding:10px 12px;color:#1a8f4c">💬 WA</button></div>
     <p class="hint" style="margin:4px 0 0">Nomor disimpan ke kontak orang ini, jadi lain kali otomatis terisi. Tombol <b>💬 WA</b> muncul di follow up.</p></div>
   <div class="fld"><label>Kapan</label><div class="chips">${[['Hari ini',0],['Besok',1],['+3 hari',3],['+1 minggu',7]].map(([l,n])=>`<button class="chip ${t.due===addDays(n)?'on':''}" data-due="${addDays(n)}">${l}</button>`).join('')}</div>
     <input type="date" id="fDue" style="margin-top:8px" value="${esc(t.due||'')}"></div>
@@ -710,6 +710,9 @@ document.addEventListener('click',e=>{
   switch(act){
     case'close':closeSheet();break;
     case'pickContact':pickContact();break;
+    case'formWa':{const ph=normPhone(document.getElementById('fPhone').value);if(!ph){toast('Isi nomor WhatsApp dulu');document.getElementById('fPhone').focus();break}
+      const who=document.getElementById('fWho').value.trim()||formWho,ttl=document.getElementById('fTitle').value.trim();
+      window.open(waLink(ph,'Halo'+(who?' '+who:'')+(ttl?', mau follow up: '+ttl:'')),'_blank');break}
     case'selToggle':selMode=!selMode;selIds.clear();render();if(selMode)toast('Tap follow up yang mau dipilih');break;
     case'bulk':bulkOp(el.dataset.op,el.dataset.v);break;
     case'so':settingsOp(el.dataset);break;
