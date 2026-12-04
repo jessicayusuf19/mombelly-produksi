@@ -361,7 +361,9 @@ function render(){
   const r=reminders();
   const b=document.getElementById('bdgToday');b.hidden=!r.count;b.textContent=r.count;
   const bb=document.getElementById('bdgBell');bb.hidden=!r.count;bb.textContent=r.count;
+  const keep={};['cKey','cUrl'].forEach(id=>{const e=document.getElementById(id);if(e&&e.value)keep[id]=e.value});
   ({today:rToday,prod:rProd,fu:rFu,set:rSet})[view]();
+  Object.keys(keep).forEach(id=>{const e=document.getElementById(id);if(e)e.value=keep[id]});
   document.getElementById('fab').style.display=view==='set'?'none':'flex';
   setSync();
 }
@@ -427,13 +429,14 @@ function rSet(){
   if(c.url){
     h+=`<p class="ok">✅ Tersambung${c.email?' ke '+esc(c.email):''}</p>
       <p class="hint">Data, foto & backup harian tersimpan di folder <b>Mombelly Produksi</b> di Google Drive. Email pengingat dikirim tiap pagi jam 07.00.${lastSync?' Sinkron terakhir: '+ago(lastSync)+'.':''}</p>
-      <div class="btnrow"><button class="btn" data-act="syncNow">Sinkron sekarang</button><button class="btn ghost" data-act="copyLink">Salin link sambung</button></div>
-      <p class="hint">Buka <b>link sambung</b> di HP / laptop lain supaya otomatis tersambung ke data yang sama (kirim ke WA sendiri).</p>
+      <div class="btnrow"><button class="btn" data-act="showQr">📱 Sambungkan HP (QR)</button><button class="btn ghost" data-act="copyLink">Salin link sambung</button></div>
+      <p class="hint">Perangkat baru: scan QR dengan kamera HP, atau buka <b>link sambung</b>. Otomatis tersambung ke data yang sama.</p>
+      <div class="btnrow"><button class="btn ghost" data-act="syncNow">Sinkron sekarang</button></div>
       <div class="btnrow"><button class="btn ghost" data-act="sheetExport">Lihat di Google Sheets</button><button class="btn ghost" data-act="connOff">Putuskan</button></div>`;
   }else{
-    h+=`<p class="hint" style="margin-top:0">Belum tersambung. Saat ini data hanya tersimpan di perangkat ini. Ikuti <b>PANDUAN.md</b> (sekali saja), lalu isi di bawah.</p>
-      <div class="fld"><label>1. Kunci rahasia: salin ke baris KEY di Code.gs</label><div class="addrow"><input id="cKey" value="${esc(draftKey())}"><button class="btn ghost" data-act="copyKey">Salin</button></div></div>
-      <div class="fld"><label>2. URL Web App dari Apps Script</label><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    h+=`<p class="hint" style="margin-top:0">Belum tersambung. Saat ini data hanya tersimpan di perangkat ini.<br>Cara termudah: di perangkat yang sudah tersambung buka <b>Atur → Sambungkan HP (QR)</b>, lalu scan. Atau tempel kunci rahasia di bawah.</p>
+      <div class="fld"><label>Kunci rahasia</label><input id="cKey" placeholder="mb-…" autocomplete="off"></div>
+      <details style="margin-bottom:12px"><summary class="hint" style="cursor:pointer">Pengaturan lanjutan</summary><div class="fld" style="margin-top:8px"><label>URL Web App</label><input id="cUrl" value="${esc(DEFAULT_URL)}"></div></details>
       <button class="btn" data-act="connSave">Sambungkan</button>`;
   }
   h+=`</div>`;
@@ -705,7 +708,8 @@ document.addEventListener('click',e=>{
     case'connOff':if(confirm('Putuskan sambungan Drive di perangkat ini? Data di Drive tetap aman.')){localStorage.removeItem(LS_CONN);render();toast('Sambungan diputus')}break;
     case'syncNow':dirty=true;sync(true);break;
     case'copyKey':copyText(document.getElementById('cKey').value,'Kunci disalin');break;
-    case'copyLink':{const c=conn();copyText(location.origin+location.pathname+'#connect='+btoa(JSON.stringify({url:c.url,key:c.key})),'Link sambung disalin – buka di HP/laptop lain');break}
+    case'copyLink':copyText(connectLink(),'Link sambung disalin – buka di HP/laptop lain');break;
+    case'showQr':showQr();break;
     case'sheetExport':sheetExport();break;
     case'exportJson':download('mombelly-produksi-backup-'+ymd()+'.json',JSON.stringify(S,null,1),'application/json');break;
     case'importJson':document.getElementById('impFile').click();break;
@@ -751,7 +755,10 @@ function exportCsv(what){
 }
 
 /* ==================== GOOGLE DRIVE (Apps Script) ==================== */
-function conn(){try{return JSON.parse(localStorage.getItem(LS_CONN)||'{}')}catch(e){return{}}}
+/* Alamat Web App Mombelly (aman dipublikasikan: tanpa kunci rahasia, Web App menolak semua permintaan) */
+const DEFAULT_URL='https://script.google.com/macros/s/AKfycbzFrxcjdGde4U7I7JF7_gXjhX-lHPG0lGOQzBjQCzHEPdTZItBL22KT2_6x5aeqKpXQ/exec';
+function conn(){let c={};try{c=JSON.parse(localStorage.getItem(LS_CONN)||'{}')}catch(e){}if(c.key&&!c.url)c.url=DEFAULT_URL;return c}
+function connectLink(){return location.origin+location.pathname+'#k='+encodeURIComponent(conn().key||'')}
 function setConn(c){try{localStorage.setItem(LS_CONN,JSON.stringify(c))}catch(e){}}
 async function api(body,c){
   c=c||conn();if(!c.url)throw new Error('Drive belum tersambung');
@@ -832,10 +839,29 @@ function delPhoto(owner,pid){
 }
 
 /* ==================== START ==================== */
-(function(){
-  const m=location.hash.match(/^#connect=(.+)$/);
-  if(m){try{const c=JSON.parse(atob(decodeURIComponent(m[1])));if(c.url&&c.key){setConn(c);history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('✓ Perangkat ini tersambung ke Google Drive Mombelly'),300);dirty=false}}catch(e){}}
-})();
+/* link sambung: #k=<kunci> (baru) atau #connect=<base64> (lama) */
+function applyHash(){
+  let c=null;const h=location.hash;
+  const k=h.match(/^#k=(.+)$/),old=h.match(/^#connect=(.+)$/);
+  try{if(k)c={url:DEFAULT_URL,key:decodeURIComponent(k[1])};else if(old)c=JSON.parse(atob(decodeURIComponent(old[1])))}catch(e){}
+  if(!c||!c.key)return false;
+  setConn({url:c.url||DEFAULT_URL,key:c.key});history.replaceState(null,'',location.pathname+location.search);
+  setTimeout(()=>toast('✓ Perangkat ini tersambung ke Google Drive Mombelly'),300);
+  return true;
+}
+applyHash();
+window.addEventListener('hashchange',()=>{if(applyHash()){render();sync()}});
+
+/* QR code untuk menyambungkan HP */
+function loadQrLib(){return window.QRCode?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=res;s.onerror=()=>rej(new Error('QR tidak bisa dimuat – cek internet'));document.head.appendChild(s)})}
+async function showQr(){
+  openSheet(`<h3>Sambungkan HP<button data-act="close" aria-label="Tutup">×</button></h3>
+    <ol class="hint" style="padding-left:18px;font-size:.9rem;line-height:1.6"><li>Buka <b>Kamera</b> di HP, arahkan ke kode ini.</li><li>Tap link yang muncul → app terbuka & otomatis tersambung.</li><li>Pasang di layar HP: <b>Share → Add to Home Screen</b> (iPhone) atau <b>⋮ → Add to Home screen</b> (Android).</li></ol>
+    <div id="qrBox" style="background:#fff;padding:16px;border-radius:14px;display:flex;justify-content:center;margin:10px auto;max-width:280px"><span class="hint">Memuat QR…</span></div>
+    <p class="hint" style="text-align:center">Kode ini sama seperti password – jangan difoto/dibagikan ke orang lain.</p>`);
+  try{await loadQrLib();const box=document.getElementById('qrBox');if(!box)return;box.innerHTML='';new QRCode(box,{text:connectLink(),width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}
+  catch(e){const box=document.getElementById('qrBox');if(box)box.innerHTML='<span class="hint">'+esc(e.message)+'</span>'}
+}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();sync()}});
 window.addEventListener('online',()=>sync());
 setInterval(()=>{if(!document.hidden)sync()},20000);
