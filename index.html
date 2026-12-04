@@ -172,6 +172,29 @@ nav.bot .badge{position:absolute;top:0;left:calc(50% + 6px);background:var(--red
 .log span{flex:1}.log small{color:var(--sub);white-space:nowrap}
 .view{display:none}.view.on{display:block}
 .link{color:var(--brand);font-weight:600;text-decoration:none;word-break:break-all}
+.mini.wa{color:#1a8f4c;border-color:#bfe6cf;background:#eaf8f0;text-decoration:none;text-align:center}
+.wa-btn{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:20px;background:#eaf8f0;color:#1a8f4c;text-decoration:none}
+.phone{font-size:.75rem;color:var(--sub);margin-left:4px}
+.drag{flex:none;cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:4px 6px;touch-action:none;user-select:none;-webkit-user-select:none}
+.set-item>.drag,.tst .r1>.drag{flex:none;cursor:grab}
+.sortable-ghost{opacity:.35}
+.sortable-chosen{box-shadow:0 8px 24px rgba(60,20,30,.22)}
+.grp-empty{display:none}
+body.dragging .grp-empty{display:block}
+body.selecting main{padding-bottom:120px}
+body.dragging .dz{min-height:52px;border:2px dashed color-mix(in srgb,var(--brand) 45%,var(--border));border-radius:14px;padding:4px;margin-bottom:6px}
+.task .sel{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid var(--sub);margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:14px;color:transparent}
+.task.picked{outline:2.5px solid var(--brand);outline-offset:-2px}
+.task.picked .sel{background:var(--brand);border-color:var(--brand);color:#fff}
+.selbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:45;display:none;justify-content:center;padding:0 10px}
+.selbar.show{display:flex}
+.selbar .in{background:#2b1d22;color:#fff;border-radius:16px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:620px;width:100%;box-shadow:0 6px 22px rgba(0,0,0,.3)}
+.selbar .cnt{font-weight:700;font-size:.85rem;padding:0 6px;flex:1;min-width:90px}
+.selbar button{background:rgba(255,255,255,.14);color:#fff;font-size:.78rem;font-weight:700;padding:8px 10px;border-radius:10px}
+.selbar button.red{color:#ffb3a7}
+.toolrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px;font-size:.78rem;color:var(--sub)}
+@keyframes vin{from{opacity:.3;transform:translateX(var(--dx,0))}to{opacity:1;transform:none}}
+.view.on{animation:vin .18s ease-out}
 </style>
 </head>
 <body>
@@ -205,6 +228,7 @@ nav.bot .badge{position:absolute;top:0;left:calc(50% + 6px);background:var(--red
 </nav>
 
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+<div class="selbar" id="selbar"><div class="in" id="selbarIn"></div></div>
 <div class="toast" id="toast"><span id="toastTxt"></span><button id="toastBtn" hidden></button></div>
 <input type="file" id="photoInput" accept="image/*" multiple hidden>
 <input type="file" id="impFile" accept=".json,application/json" hidden>
@@ -221,6 +245,7 @@ function defSettings(){
     people:['Della','Konveksi','Supplier bahan'],
     pics:['Saya','Della','Konveksi'],
     konveksi:[],
+    phones:{},
     templates:[
       {id:'t_new',name:'Produksi baru',cat:'c_prod',stages:st([['Desain',3,'Saya'],['Beli bahan',2,'Saya'],['Sampel',7,'Konveksi'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Foto',2,'Saya'],['Kirim balik',2,'Saya'],['Finalisasi size chart',1,'Saya'],['Simpan size chart di Drive',1,'Saya'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Stocking',1,'Della']])},
       {id:'t_restock',name:'Restock',cat:'c_prod',stages:st([['Cek stok di Della',1,'Della'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Kirim balik',2,'Konveksi'],['Stocking',1,'Della']])},
@@ -239,7 +264,7 @@ function load(){
 }
 function fix(s){
   s.batches=s.batches||[];s.tasks=s.tasks||[];s.log=s.log||[];s.del=s.del||{};
-  s.settings=Object.assign(defSettings(),s.settings||{});
+  s.settings=Object.assign(defSettings(),s.settings||{});if(!s.settings.phones||typeof s.settings.phones!=='object')s.settings.phones={};
   s.batches.forEach(b=>{b.stages=b.stages||[];b.photos=b.photos||[];b.stages.forEach(x=>{if(!x.id)x.id=uid()})});
   s.tasks.forEach(t=>{t.photos=t.photos||[]});
   return s;
@@ -304,19 +329,33 @@ function reminders(){
   const late=activeBatches().filter(b=>b.target&&curStage(b)>=0&&diffDays(b.target)<0);
   return{tasks,stages,stuck,late,count:tasks.length+stages.length+stuck.length+late.filter(b=>!stuck.includes(b)).length};
 }
+const HAS_CONTACTS=!!(navigator.contacts&&navigator.contacts.select);
+async function pickContact(){
+  try{const r=await navigator.contacts.select(['name','tel'],{multiple:false});if(!r||!r[0])return;const c=r[0],tel=(c.tel||[])[0]||'',nm=(c.name||[])[0]||'';
+    const ph=normPhone(tel);if(!ph){toast('Kontak ini tidak punya nomor HP');return}
+    document.getElementById('fPhone').value=prettyPhone(ph);
+    const w=document.getElementById('fWho');if(nm&&!formWho&&!w.value){w.value=nm;w.dispatchEvent(new Event('input'))}document.getElementById('fPhone').value=prettyPhone(ph);
+  }catch(e){toast('Tidak bisa membuka kontak')}
+}
+function normPhone(x){let d=String(x||'').replace(/[^\d+]/g,'');if(!d)return'';d=d.replace(/^\+/,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d.length>=9?d:''}
+function prettyPhone(d){return d?(d.startsWith('62')?'0'+d.slice(2):d).replace(/(\d{4})(?=\d)/g,'$1-'):''}
+function phoneOf(name){return name&&S.settings.phones[name]||''}
+function taskPhone(t){return t.phone||phoneOf(t.who)}
+function waLink(phone,text){return'https://wa.me/'+phone+(text?'?text='+encodeURIComponent(text):'')}
+function waTaskLink(t){const p=taskPhone(t);return p?waLink(p,'Halo'+(t.who?' '+t.who:'')+', mau follow up: '+t.title):''}
 function lastCat(){try{return localStorage.getItem(LS_LASTCAT)||''}catch(e){return''}}
 function hpp(b){const biaya=(+b.biayaBahan||0)+(+b.biayaJahit||0)+(+b.biayaLain||0);const pcs=+b.qtyJadi||parseInt(b.qty)||0;return{biaya,pcs,per:biaya&&pcs?biaya/pcs:0}}
 
 /* ==================== RENDER PIECES ==================== */
-let view='today',fuFilter='aktif',fuCat='',fuWho='',prodFilter='aktif',prodType='',editStages=false,openTpl=null;
+let view='today',fuFilter='aktif',fuCat='',fuWho='',prodFilter='aktif',prodType='',editStages=false,openTpl=null,selMode=false;const selIds=new Set();
 
 function catPill(id){const c=catById(id);return c?`<span class="pill cat" style="--c:${c.color}">${esc(c.name)}</span>`:''}
 function thumbs(list){return list&&list.length?`<div class="thumbs">${list.slice(0,4).map(p=>`<img src="${esc(p.thumb)}" alt="" loading="lazy">`).join('')}${list.length>4?`<span class="pill grey">+${list.length-4}</span>`:''}</div>`:''}
-function taskHTML(t){
-  const bt=t.batchId&&batchById(t.batchId),c=catById(t.cat);
-  return `<div class="card task ${t.done?'done':''}" style="${c?'--c:'+c.color:''}">
-    <button class="chk" data-act="toggleTask" data-id="${t.id}" aria-label="Tandai selesai">✓</button>
-    <div class="body" data-act="editTask" data-id="${t.id}">
+function taskHTML(t,ctx){
+  const bt=t.batchId&&batchById(t.batchId),c=catById(t.cat),sel=selMode&&ctx==='fu',picked=sel&&selIds.has(t.id),wa=waTaskLink(t);
+  return `<div class="card task ${t.done?'done':''} ${picked?'picked':''}" data-tid="${t.id}" style="${c?'--c:'+c.color:''}">
+    ${sel?`<button class="sel" data-act="selTask" data-id="${t.id}" aria-label="Pilih">✓</button>`:`<button class="chk" data-act="toggleTask" data-id="${t.id}" aria-label="Tandai selesai">✓</button>`}
+    <div class="body" data-act="${sel?'selTask':'editTask'}" data-id="${t.id}">
       <div class="ttl">${esc(t.title)}</div>
       <div class="meta">
         ${t.due?`<span class="pill ${t.done?'grey':dueCls(t.due)}">${rel(t.due)}</span>`:''}
@@ -327,7 +366,7 @@ function taskHTML(t){
       ${t.note?`<div class="note">${esc(t.note)}</div>`:''}
       ${thumbs(t.photos)}
     </div>
-    ${t.done?'':`<div class="acts"><button class="mini" data-act="snooze" data-n="1" data-id="${t.id}">Besok</button><button class="mini" data-act="snooze" data-n="3" data-id="${t.id}">+3 hari</button></div>`}
+    ${sel?'':t.done?(wa?`<div class="acts"><a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WA</a></div>`:''):`<div class="acts">${wa?`<a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WA</a>`:''}<button class="mini" data-act="snooze" data-n="1" data-id="${t.id}">Besok</button><button class="mini" data-act="snooze" data-n="3" data-id="${t.id}">+3 hari</button></div>`}
   </div>`;
 }
 function stageAlertHTML(o){
@@ -364,8 +403,8 @@ function render(){
   const keep={};['cKey','cUrl'].forEach(id=>{const e=document.getElementById(id);if(e&&e.value)keep[id]=e.value});
   ({today:rToday,prod:rProd,fu:rFu,set:rSet})[view]();
   Object.keys(keep).forEach(id=>{const e=document.getElementById(id);if(e)e.value=keep[id]});
-  document.getElementById('fab').style.display=view==='set'?'none':'flex';
-  setSync();
+  document.getElementById('fab').style.display=view==='set'||selMode?'none':'flex';
+  setSync();updSelbar();initSort(document.querySelector('.view.on'));
 }
 
 function rToday(){
@@ -409,13 +448,20 @@ function rFu(){
   let h=`<div class="seg"><button data-ff="aktif" class="${fuFilter==='aktif'?'on':''}">Belum (${openTasks().length})</button><button data-ff="selesai" class="${fuFilter==='selesai'?'on':''}">Selesai</button></div>`;
   h+=`<div class="chips scroll"><button class="chip ${!fuCat?'on':''}" data-fc="">Semua<span class="n">${base.length}</span></button>${S.settings.cats.map(c=>{const n=base.filter(t=>t.cat===c.id).length;return`<button class="chip cc ${fuCat===c.id?'on':''}" style="--c:${c.color}" data-fc="${c.id}">${esc(c.name)}<span class="n">${n}</span></button>`}).join('')}</div>`;
   if(whos.length)h+=`<div class="chips scroll" style="margin-top:8px"><button class="chip ${!fuWho?'on':''}" data-fw="">Semua orang</button>${whos.map(w=>`<button class="chip ${fuWho===w?'on':''}" data-fw="${esc(w)}">→ ${esc(w)}</button>`).join('')}</div>`;
+  if(list.length)h+=`<div class="toolrow" style="margin-top:10px"><span>${selMode?'Tap follow up untuk memilih':fuFilter==='aktif'?'Tahan & seret ke grup lain untuk ganti tanggal':''}</span><button class="mini" data-act="selToggle">${selMode?'Batal pilih':'☑︎ Pilih'}</button></div>`;
   if(!list.length)h+=`<div class="card empty" style="margin-top:12px">${fuFilter==='aktif'?'Tidak ada follow up yang tertunda di sini.':'Belum ada yang selesai.'}</div>`;
   else if(fuFilter==='aktif'){
-    const g={};list.forEach(t=>{const n=t.due?diffDays(t.due):null;const k=n==null?'Tanpa tanggal':n<0?'Telat':n===0?'Hari ini':n===1?'Besok':n<=7?'Minggu ini':'Nanti';(g[k]=g[k]||[]).push(t)});
-    ['Telat','Hari ini','Besok','Minggu ini','Nanti','Tanpa tanggal'].forEach(k=>{if(g[k])h+=`<h2 class="sec ${k==='Telat'?'red':''}">${k} <span class="n">${g[k].length}</span></h2>`+g[k].map(taskHTML).join('')});
-  }else h+='<div style="margin-top:12px"></div>'+list.map(taskHTML).join('');
+    const g={};list.forEach(t=>{const k=grpOf(t);(g[k]=g[k]||[]).push(t)});
+    FU_GROUPS.forEach(k=>{const a=g[k]||[];if(!a.length&&(k==='Telat'||selMode))return;
+      h+=`<div class="${a.length?'':'grp-empty'}"><h2 class="sec ${k==='Telat'?'red':''}">${k} <span class="n">${a.length}</span></h2><div class="dz" data-grp="${k}">${a.map(t=>taskHTML(t,'fu')).join('')}</div></div>`});
+  }else h+=list.map(t=>taskHTML(t,'fu')).join('');
   el.innerHTML=h;
+  // drop selection of tasks no longer visible
+  const vis=new Set(list.map(t=>t.id));[...selIds].forEach(id=>{if(!vis.has(id))selIds.delete(id)});
 }
+const FU_GROUPS=['Telat','Hari ini','Besok','Minggu ini','Nanti','Tanpa tanggal'];
+function grpOf(t){const n=t.due?diffDays(t.due):null;return n==null?'Tanpa tanggal':n<0?'Telat':n===0?'Hari ini':n===1?'Besok':n<=7?'Minggu ini':'Nanti'}
+const GRP_DAYS={'Hari ini':0,'Besok':1,'Minggu ini':2,'Nanti':8};
 
 function ctl(op,attrs){return`<span class="ctl"><button data-act="so" data-op="${op}Up" ${attrs} aria-label="Naik">↑</button><button data-act="so" data-op="${op}Dn" ${attrs} aria-label="Turun">↓</button><button data-act="so" data-op="${op}Del" ${attrs} aria-label="Hapus">✕</button></span>`}
 function addRow(id,ph,op,attrs){return`<div class="addrow"><input id="${id}" placeholder="${ph}" data-enter="${op}" ${attrs||''}><button class="btn" data-act="so" data-op="${op}" ${attrs||''}>Tambah</button></div>`}
@@ -441,7 +487,7 @@ function rSet(){
   }
   h+=`</div>`;
 
-  h+=`<h2 class="sec">Kategori follow up</h2><p class="hint">Tap nama untuk ganti nama, tap bulatan untuk ganti warna.</p><div class="card">${st.cats.map((x,i)=>`<div class="set-item"><button class="dot" style="background:${x.color}" data-act="so" data-op="catColor" data-i="${i}" aria-label="Ganti warna"></button><span data-act="so" data-op="catRename" data-i="${i}">${esc(x.name)} <em>✎</em></span>${ctl('cat',`data-i="${i}"`)}</div>`).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('newCat','Kategori baru…','catAdd')}`;
+  h+=`<h2 class="sec">Kategori follow up</h2><p class="hint">Tap nama untuk ganti nama, tap bulatan untuk ganti warna, seret ⠿ untuk ubah urutan.</p><div class="card" data-sort="cats">${st.cats.map((x,i)=>`<div class="set-item"><span class="drag" aria-hidden="true">⠿</span><button class="dot" style="background:${x.color}" data-act="so" data-op="catColor" data-i="${i}" aria-label="Ganti warna"></button><span data-act="so" data-op="catRename" data-i="${i}">${esc(x.name)} <em>✎</em></span>${ctl('cat',`data-i="${i}"`)}</div>`).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('newCat','Kategori baru…','catAdd')}`;
 
   h+=`<h2 class="sec">Template tahapan produksi</h2><p class="hint">Dipakai saat membuat batch baru (batch lama tidak berubah). <b>Hari</b> = perkiraan lama tahap itu → tenggat tiap tahap dihitung otomatis.</p>`;
   st.templates.forEach((tp,t)=>{const open=openTpl===tp.id,sum=tp.stages.reduce((a,s)=>a+(+s.days||0),0);
@@ -449,14 +495,14 @@ function rSet(){
     if(open){h+=`<div class="pad" style="border-top:1px solid var(--border)">
       <div class="btnrow" style="margin:0 0 10px"><button class="mini" data-act="so" data-op="tplRename" data-t="${t}">✎ Ganti nama</button><button class="mini" data-act="so" data-op="tplDup" data-t="${t}">Duplikat</button><button class="mini danger" data-act="so" data-op="tplDel" data-t="${t}">Hapus</button></div>
       <div class="fld"><label>Kategori follow up untuk template ini</label><select data-chg="tplCat" data-t="${t}">${catOptions(tp.cat)}</select></div>
-      ${tp.stages.map((s,k)=>`<div class="tst"><div class="r1"><span data-act="so" data-op="tsRename" data-t="${t}" data-k="${k}">${k+1}. ${esc(s.name)} <em>✎</em></span>${ctl('ts',`data-t="${t}" data-k="${k}"`)}</div>
-        <div class="r2"><input type="number" min="0" inputmode="numeric" value="${+s.days||0}" data-chg="tsDays" data-t="${t}" data-k="${k}" aria-label="Perkiraan hari"> hari <select data-chg="tsPic" data-t="${t}" data-k="${k}">${picOptions(s.pic)}</select></div></div>`).join('')}
+      <div data-sort="ts" data-t="${t}">${tp.stages.map((s,k)=>`<div class="tst"><div class="r1"><span class="drag" aria-hidden="true">⠿</span><span data-act="so" data-op="tsRename" data-t="${t}" data-k="${k}">${k+1}. ${esc(s.name)} <em>✎</em></span>${ctl('ts',`data-t="${t}" data-k="${k}"`)}</div>
+        <div class="r2"><input type="number" min="0" inputmode="numeric" value="${+s.days||0}" data-chg="tsDays" data-t="${t}" data-k="${k}" aria-label="Perkiraan hari"> hari <select data-chg="tsPic" data-t="${t}" data-k="${k}">${picOptions(s.pic)}</select></div></div>`).join('')}</div>
       <div style="margin-top:10px">${addRow('newTs-'+t,'Tahap baru…','tsAdd',`data-t="${t}"`)}</div></div>`}
     h+=`</div>`});
   h+=addRow('newTpl','Template baru (mis. Pre-order)…','tplAdd');
 
   [['people','Pilihan "Ke siapa" untuk follow up'],['pics','PIC untuk tahap produksi'],['konveksi','Daftar konveksi']].forEach(([k,label])=>{
-    h+=`<h2 class="sec">${label}</h2><div class="card">${st[k].map((x,i)=>`<div class="set-item"><span data-act="so" data-op="lRename" data-l="${k}" data-i="${i}">${esc(x)} <em>✎</em></span>${ctl('l',`data-l="${k}" data-i="${i}"`)}</div>`).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('new-'+k,'Tambah…','lAdd',`data-l="${k}"`)}`});
+    h+=`<h2 class="sec">${label}</h2>${k==='people'?'<p class="hint">Tap 📞 untuk isi nomor WhatsApp. Seret ⠿ untuk ubah urutan.</p>':''}<div class="card" data-sort="list" data-l="${k}">${st[k].map((x,i)=>{const ph=st.phones[x];return`<div class="set-item"><span class="drag" aria-hidden="true">⠿</span><span data-act="so" data-op="lRename" data-l="${k}" data-i="${i}">${esc(x)} <em>✎</em>${ph?`<span class="phone">${esc(prettyPhone(ph))}</span>`:''}</span>${ph?`<a class="wa-btn" href="${esc(waLink(ph))}" target="_blank" rel="noopener" aria-label="Chat WhatsApp">💬</a>`:''}<button class="mini" data-act="so" data-op="lPhone" data-l="${k}" data-i="${i}" aria-label="Nomor WhatsApp">📞</button>${ctl('l',`data-l="${k}" data-i="${i}"`)}</div>`}).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('new-'+k,'Tambah…','lAdd',`data-l="${k}"`)}`});
 
   h+=`<h2 class="sec">Pengingat</h2><div class="card pad"><div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
     <p class="hint" style="margin-bottom:0">Notifikasi: setiap perubahan muncul sebagai pesan singkat & tercatat di 🔔 Riwayat. Pengingat harian dikirim ke email Gmail Mombelly (muncul sebagai notifikasi Gmail di HP) setelah Drive tersambung.</p></div>`;
@@ -485,7 +531,9 @@ function taskForm(t,preset){
   <div class="fld"><label>Kategori</label><div class="chips">${S.settings.cats.map(c=>`<button class="chip cc ${formCat===c.id?'on':''}" style="--c:${c.color}" data-pickcat="${c.id}">${esc(c.name)}</button>`).join('')}</div></div>
   <div class="fld"><label>Apa yang perlu di-follow up?</label><textarea id="fTitle" rows="2" placeholder="mis. Tanya Della hasil QC batch Dress Nursing">${esc(t.title)}</textarea></div>
   <div class="fld"><label>Ke siapa</label><div class="chips">${S.settings.people.map(p=>`<button class="chip ${formWho===p?'on':''}" data-pick="${esc(p)}">${esc(p)}</button>`).join('')}</div>
-    <input id="fWho" style="margin-top:8px" placeholder="atau ketik nama lain" value="${esc(formWho?'':t.who)}"></div>
+    <input id="fWho" style="margin-top:8px" placeholder="atau ketik nama lain" value="${esc(formWho?'':t.who)}">
+    <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;padding:10px 12px">📇 Kontak</button>':''}</div>
+    <p class="hint" style="margin:4px 0 0">Nomor disimpan ke kontak orang ini, jadi lain kali otomatis terisi. Tombol <b>💬 WA</b> muncul di follow up.</p></div>
   <div class="fld"><label>Kapan</label><div class="chips">${[['Hari ini',0],['Besok',1],['+3 hari',3],['+1 minggu',7]].map(([l,n])=>`<button class="chip ${t.due===addDays(n)?'on':''}" data-due="${addDays(n)}">${l}</button>`).join('')}</div>
     <input type="date" id="fDue" style="margin-top:8px" value="${esc(t.due||'')}"></div>
   <div class="fld"><label>Terkait produksi (opsional)</label><select id="fBatch"><option value="">—</option>${S.batches.filter(b=>!b.archived||b.id===t.batchId).map(b=>`<option value="${b.id}" ${b.id===t.batchId?'selected':''}>${esc(b.nama)}</option>`).join('')}</select></div>
@@ -493,7 +541,7 @@ function taskForm(t,preset){
   <div class="fld"><label>Foto (bukti chat, bahan, hasil QC, dll.)</label><div id="formPhotos">${photosHTML(formPhotos,'form',true)}</div></div>
   <button class="btn" data-act="saveTask" data-id="${t.id||''}">Simpan</button>
   ${isNew?'':`<div class="btnrow"><button class="btn ghost" data-act="toggleTask" data-id="${t.id}">${t.done?'Tandai belum selesai':'Tandai selesai'}</button><button class="btn danger" data-act="delTask" data-id="${t.id}">Hapus</button></div>`}`);
-  document.getElementById('fWho').oninput=e=>{if(e.target.value){formWho='';sheet.querySelectorAll('[data-pick]').forEach(x=>x.classList.remove('on'))}};
+  document.getElementById('fWho').oninput=e=>{if(e.target.value){formWho='';sheet.querySelectorAll('[data-pick]').forEach(x=>x.classList.remove('on'))}const ph=phoneOf(e.target.value.trim());if(ph)document.getElementById('fPhone').value=prettyPhone(ph)};
   if(isNew)focusLater('fTitle');
 }
 
@@ -528,19 +576,20 @@ function batchDetail(id){
     ${b.tipeName?`<span class="pill">${esc(b.tipeName)}</span>`:''}${b.qty?`<span class="pill grey">${esc(b.qty)}</span>`:''}${b.konveksi?`<span class="pill grey">${esc(b.konveksi)}</span>`:''}
     ${b.target?`<span class="pill ${i<0?'green':dueCls(b.target)}">Target ${fmt(b.target)}</span>`:''}
   </div>
+  ${b.konveksi&&phoneOf(b.konveksi)?`<p style="margin-bottom:10px"><a class="wa-btn" href="${esc(waLink(phoneOf(b.konveksi),'Halo '+b.konveksi+', mau tanya progres '+b.nama+(i>=0?' (tahap '+b.stages[i].name+')':'')))}" target="_blank" rel="noopener">💬 Chat ${esc(b.konveksi)}</a></p>`:''}
   ${b.driveLink?`<p style="margin-bottom:10px;font-size:.88rem">📁 <a class="link" href="${esc(b.driveLink)}" target="_blank" rel="noopener">Buka size chart / folder Drive</a></p>`:''}
   ${b.note?`<p class="hint" style="white-space:pre-wrap;margin-top:0">${esc(b.note)}</p>`:''}
   ${h.biaya||jadi||rej?`<div class="kv">${h.biaya?`<div><small>Total biaya</small><b>${rp(h.biaya)}</b></div>`:''}${h.per?`<div><small>HPP / pcs</small><b>${rp(h.per)}</b></div>`:''}${jadi?`<div><small>Qty jadi</small><b>${jadi} pcs</b></div>`:''}${rej?`<div><small>Reject</small><b>${rej} pcs${jadi?' ('+Math.round(rej/(jadi+rej)*100)+'%)':''}</b></div>`:''}</div>`:''}
   <div class="bar"><b style="width:${progress(b)}%"></b></div>
   <h2 class="sec" style="justify-content:space-between"><span>Tahapan (${b.stages.filter(s=>s.done).length}/${b.stages.length})</span>
     <button class="mini" data-act="toggleEditStages">${editStages?'Selesai ubah':'✎ Ubah tahapan'}</button></h2>
-  <div class="card">${b.stages.map((s,k)=>editStages?
-    `<div class="stage" data-k="${k}"><div class="lbl"><span data-act="stRename" data-k="${k}">${esc(s.name)} <em>✎</em></span>
+  <div class="card" ${editStages?'data-sort="bst"':''}>${b.stages.map((s,k)=>editStages?
+    `<div class="stage" data-k="${k}"><span class="drag" aria-hidden="true">⠿</span><div class="lbl"><span data-act="stRename" data-k="${k}">${esc(s.name)} <em>✎</em></span>
        <div class="edrow"><input type="date" value="${esc(s.due||'')}" data-chg="stDue" data-k="${k}" aria-label="Tenggat"><select data-chg="stPic" data-k="${k}">${picOptions(s.pic)}</select></div></div>
        <span class="ctl"><button data-act="stMove" data-d="-1" data-k="${k}">↑</button><button data-act="stMove" data-d="1" data-k="${k}">↓</button><button data-act="stDel" data-k="${k}">✕</button></span></div>`
     :`<div class="stage ${s.done?'done':''} ${k===i?'cur':''}"><button class="chk" data-act="toggleStage" data-k="${k}" aria-label="Centang">✓</button>
        <div class="lbl" data-act="toggleStage" data-k="${k}"><span>${esc(s.name)}</span><div class="meta">${s.done?`<span class="pill green">✓ ${fmt(s.doneAt)}</span>`:s.due?`<span class="pill ${dueCls(s.due)}">${rel(s.due)}</span>`:''}${s.pic?`<span class="pill grey">${esc(s.pic)}</span>`:''}</div></div></div>`).join('')}</div>
-  ${editStages?`<div class="addrow" style="margin-top:8px"><input id="newBStage" placeholder="Tambah tahap (mis. Bordir)…" data-enter="addBStage"><button class="btn" data-act="addBStage">Tambah</button></div><p class="hint">Perubahan di sini hanya untuk batch ini.</p>`:''}
+  ${editStages?`<div class="addrow" style="margin-top:8px"><input id="newBStage" placeholder="Tambah tahap (mis. Bordir)…" data-enter="addBStage"><button class="btn" data-act="addBStage">Tambah</button></div><p class="hint">Seret ⠿ untuk ubah urutan. Perubahan di sini hanya untuk batch ini.</p>`:''}
   <h2 class="sec">Foto <span class="n">${b.photos.length}</span></h2>
   ${photosHTML(b.photos,'b:'+b.id,true)}
   <h2 class="sec">Follow up batch ini <span class="n">${tasks.length}</span></h2>
@@ -548,7 +597,7 @@ function batchDetail(id){
   <button class="btn ghost" style="margin-top:8px" data-act="newTaskForBatch">+ Follow up untuk batch ini</button>
   <div class="btnrow" style="margin-top:14px"><button class="btn ghost" data-act="editBatch">✎ Info, hasil & biaya</button><button class="btn ghost" data-act="archiveBatch">${b.archived?'Aktifkan lagi':'Arsipkan'}</button></div>
   <div class="btnrow"><button class="btn danger" data-act="delBatch">Hapus batch</button></div>`);
-  sheet.dataset.batch=id;
+  sheet.dataset.batch=id;initSort(sheet);
 }
 
 function openNotif(){
@@ -601,7 +650,10 @@ function settingsOp(d){
     case'catUp':mv(st.cats,i,-1);break;case'catDn':mv(st.cats,i,1);break;
     case'catDel':{const n=S.tasks.filter(x=>x.cat===st.cats[i].id).length;if(!confirm(`Hapus kategori "${st.cats[i].name}"?${n?` ${n} follow up akan jadi tanpa kategori.`:''}`))return;msg='Kategori dihapus: '+st.cats[i].name;st.cats.splice(i,1);break}
     case'catAdd':{const v=val('newCat');if(!v)return;st.cats.push({id:'c_'+uid(),name:v,color:PAL[st.cats.length%PAL.length]});msg='Kategori baru: '+v;break}
-    case'lRename':{const a=st[d.l],old=a[i],v=ask('Ubah nama',old);if(!v||v===old)return;a[i]=v;
+    case'lPhone':{const name=st[d.l][i],cur=st.phones[name]||'',v=prompt('Nomor WhatsApp '+name+' (kosongkan untuk hapus)',prettyPhone(cur));if(v==null)return;
+      if(!v.trim()){delete st.phones[name];msg='Nomor '+name+' dihapus';break}
+      const ph=normPhone(v);if(!ph){alert('Nomor belum benar. Contoh: 0812 3456 7890');return}st.phones[name]=ph;msg='Nomor WA '+name+' disimpan';break}
+    case'lRename':{const a=st[d.l],old=a[i],v=ask('Ubah nama',old);if(!v||v===old)return;a[i]=v;if(st.phones[old]&&!st.phones[v]){st.phones[v]=st.phones[old];delete st.phones[old]}
       if(d.l==='people')S.tasks.forEach(x=>{if(x.who===old){x.who=v;T(x)}});
       if(d.l==='konveksi')S.batches.forEach(b=>{if(b.konveksi===old){b.konveksi=v;T(b)}});
       if(d.l==='pics')S.batches.forEach(b=>{let ch=0;b.stages.forEach(s=>{if(s.pic===old){s.pic=v;ch=1}});if(ch)T(b)}),st.templates.forEach(tp=>tp.stages.forEach(s=>{if(s.pic===old)s.pic=v}));
@@ -639,24 +691,27 @@ function taskAct(act,id,el){
 
 document.addEventListener('click',e=>{
   const nb=e.target.closest('nav.bot button');
-  if(nb){view=nb.dataset.v;document.querySelectorAll('nav.bot button').forEach(x=>x.classList.toggle('on',x===nb));
-    document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));window.scrollTo(0,0);render();return}
+  if(nb){goView(nb.dataset.v,0);return}
   const f=e.target.closest('[data-pf],[data-pt],[data-ff],[data-fc],[data-fw]');
   if(f){const d=f.dataset;if(d.pf!=null)prodFilter=d.pf;if(d.pt!=null)prodType=d.pt;if(d.ff!=null)fuFilter=d.ff;if(d.fc!=null)fuCat=d.fc;if(d.fw!=null)fuWho=d.fw;render();return}
   const p=e.target.closest('[data-pickcat],[data-pick],[data-due],[data-picktpl]');
   if(p){const d=p.dataset;
     if(d.pickcat!=null){formCat=formCat===d.pickcat?'':d.pickcat;sheet.querySelectorAll('[data-pickcat]').forEach(x=>x.classList.toggle('on',x.dataset.pickcat===formCat))}
-    if(d.pick!=null){formWho=formWho===d.pick?'':d.pick;sheet.querySelectorAll('[data-pick]').forEach(x=>x.classList.toggle('on',x.dataset.pick===formWho));document.getElementById('fWho').value=''}
+    if(d.pick!=null){formWho=formWho===d.pick?'':d.pick;sheet.querySelectorAll('[data-pick]').forEach(x=>x.classList.toggle('on',x.dataset.pick===formWho));document.getElementById('fWho').value='';document.getElementById('fPhone').value=prettyPhone(phoneOf(formWho))}
     if(d.due!=null){document.getElementById('fDue').value=d.due;sheet.querySelectorAll('[data-due]').forEach(x=>x.classList.toggle('on',x===p))}
     if(d.picktpl!=null){sheet._tpl=d.picktpl;sheet.querySelectorAll('[data-picktpl]').forEach(x=>x.classList.toggle('on',x===p));updEst()}
     return}
 
   const el=e.target.closest('[data-act]');if(!el)return;
   const act=el.dataset.act;
+  if(act==='selTask'){const id=el.dataset.id;selIds.has(id)?selIds.delete(id):selIds.add(id);const card=el.closest('.task');if(card)card.classList.toggle('picked',selIds.has(id));updSelbar();return}
   if(['toggleTask','snooze','editTask'].includes(act)){e.stopPropagation();return taskAct(act,el.dataset.id,el)}
   const bid=sheet.dataset.batch,b=bid&&batchById(bid);
   switch(act){
     case'close':closeSheet();break;
+    case'pickContact':pickContact();break;
+    case'selToggle':selMode=!selMode;selIds.clear();render();if(selMode)toast('Tap follow up yang mau dipilih');break;
+    case'bulk':bulkOp(el.dataset.op,el.dataset.v);break;
     case'so':settingsOp(el.dataset);break;
     case'openSearch':openSearch();break;
     case'openNotif':openNotif();break;
@@ -664,6 +719,10 @@ document.addEventListener('click',e=>{
     case'saveTask':{
       const title=document.getElementById('fTitle').value.trim();if(!title){document.getElementById('fTitle').focus();return}
       const data={title,cat:formCat,who:document.getElementById('fWho').value.trim()||formWho,due:document.getElementById('fDue').value,batchId:document.getElementById('fBatch').value,note:document.getElementById('fNote').value.trim(),photos:formPhotos.slice()};
+      const rawPh=document.getElementById('fPhone').value.trim(),ph=normPhone(rawPh);
+      if(rawPh&&!ph){alert('Nomor WhatsApp belum benar. Contoh: 0812 3456 7890');document.getElementById('fPhone').focus();return}
+      data.phone='';
+      if(ph){if(data.who){const st=S.settings;if(st.phones[data.who]!==ph||!st.people.includes(data.who)){st.phones[data.who]=ph;if(!st.people.includes(data.who))st.people.push(data.who);st.u=Date.now()}}else data.phone=ph}
       try{localStorage.setItem(LS_LASTCAT,formCat)}catch(_){}
       const id=el.dataset.id,back=sheet._backTo;
       if(id)T(Object.assign(taskById(id),data));else S.tasks.push(T(Object.assign({id:uid(),done:false,created:Date.now()},data)));
@@ -744,6 +803,87 @@ document.addEventListener('keydown',e=>{
     const btn=op==='addBStage'?sheet.querySelector('[data-act=addBStage]'):e.target.parentElement.querySelector('button');if(btn)btn.click()}
 });
 document.getElementById('fab').onclick=()=>{if(view==='prod')batchForm();else taskForm()};
+
+/* ==================== TABS & SWIPE ==================== */
+const VIEWS=['today','prod','fu','set'];
+function goView(v,dir){
+  if(view==='fu'&&v!=='fu'&&selMode){selMode=false;selIds.clear()}
+  view=v;document.querySelectorAll('nav.bot button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  document.querySelectorAll('.view').forEach(x=>{x.style.setProperty('--dx',(dir||0)*48+'px');x.classList.toggle('on',x.id==='v-'+v)});
+  window.scrollTo(0,0);render();
+}
+let swX=0,swY=0,swT=0,swOk=false,dragging=false;
+document.addEventListener('touchstart',e=>{
+  if(ov.classList.contains('show')||e.touches.length>1){swOk=false;return}
+  const t=e.touches[0];if(t.clientX<20||t.clientX>innerWidth-20){swOk=false;return}
+  swOk=!e.target.closest('.chips.scroll,input,textarea,select,.selbar,nav.bot,.toast,header.top');swX=t.clientX;swY=t.clientY;swT=Date.now();
+},{passive:true});
+document.addEventListener('touchend',e=>{
+  if(!swOk||dragging)return;swOk=false;
+  const t=e.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;
+  if(Date.now()-swT>700||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;
+  const j=VIEWS.indexOf(view)+(dx<0?1:-1);if(j>=0&&j<VIEWS.length)goView(VIEWS[j],dx<0?1:-1);
+},{passive:true});
+
+/* ==================== SELECT MANY ==================== */
+function updSelbar(){
+  const bar=document.getElementById('selbar'),on=selMode&&view==='fu';
+  bar.classList.toggle('show',on);document.body.classList.toggle('selecting',on);if(!on)return;
+  const n=selIds.size,done=fuFilter==='selesai';
+  document.getElementById('selbarIn').innerHTML=`<span class="cnt">${n} dipilih</span><button data-act="bulk" data-op="all">Pilih semua</button>`+
+    (n?(done?`<button data-act="bulk" data-op="reopen">↺ Buka lagi</button>`:`<button data-act="bulk" data-op="done">✓ Selesai</button><button data-act="bulk" data-op="pickDue">📅 Tanggal</button>`)+
+      `<button data-act="bulk" data-op="pickCat">🏷 Kategori</button><button data-act="bulk" data-op="pickWho">👤 Orang</button><button class="red" data-act="bulk" data-op="del">🗑 Hapus</button>`:'')+
+    `<button data-act="selToggle">Batal</button>`;
+}
+function selTasks(){return[...selIds].map(taskById).filter(Boolean)}
+function bulkApply(fn,msg){const ts=selTasks();if(!ts.length)return;ts.forEach(t=>{fn(t);T(t)});selMode=false;selIds.clear();closeSheet();commit(msg.replace('{n}',ts.length))}
+function bulkOp(op,v){
+  const n=selIds.size;
+  switch(op){
+    case'all':document.querySelectorAll('#v-fu [data-tid]').forEach(x=>selIds.add(x.dataset.tid));render();break;
+    case'done':bulkApply(t=>{t.done=true;t.doneAt=Date.now()},'{n} follow up ditandai selesai');break;
+    case'reopen':bulkApply(t=>{t.done=false;t.doneAt=null},'{n} follow up dibuka lagi');break;
+    case'del':{const ts=selTasks();if(!ts.length||!confirm('Hapus '+ts.length+' follow up ini?'))return;S.tasks=S.tasks.filter(x=>!selIds.has(x.id));ts.forEach(t=>tomb(t.id));selMode=false;selIds.clear();commit(ts.length+' follow up dihapus');break}
+    case'pickDue':openSheet(`<h3>Ganti tanggal ${n} follow up<button data-act="close" aria-label="Tutup">×</button></h3>
+      <div class="chips">${[['Hari ini',0],['Besok',1],['+3 hari',3],['+1 minggu',7]].map(([l,d])=>`<button class="chip" data-act="bulk" data-op="setDue" data-v="${addDays(d)}">${l}</button>`).join('')}<button class="chip" data-act="bulk" data-op="setDue" data-v="">Tanpa tanggal</button></div>
+      <div class="addrow" style="margin-top:12px"><input type="date" id="bulkDue" value="${ymd()}"><button class="btn" data-act="bulk" data-op="setDueX">Pakai</button></div>`);break;
+    case'setDueX':bulkOp('setDue',document.getElementById('bulkDue').value);break;
+    case'setDue':bulkApply(t=>{t.due=v||''},'{n} follow up dipindah ke '+(v?rel(v).toLowerCase():'tanpa tanggal'));break;
+    case'pickCat':openSheet(`<h3>Pindah kategori ${n} follow up<button data-act="close" aria-label="Tutup">×</button></h3>
+      <div class="chips">${S.settings.cats.map(c=>`<button class="chip cc" style="--c:${c.color}" data-act="bulk" data-op="setCat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`);break;
+    case'setCat':{const c=catById(v);bulkApply(t=>{t.cat=v},'{n} follow up dipindah ke '+(c?c.name:'tanpa kategori'));break}
+    case'pickWho':openSheet(`<h3>Ganti "ke siapa" untuk ${n} follow up<button data-act="close" aria-label="Tutup">×</button></h3>
+      <div class="chips">${S.settings.people.map(p=>`<button class="chip" data-act="bulk" data-op="setWho" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <div class="addrow" style="margin-top:12px"><input id="bulkWho" placeholder="atau ketik nama lain"><button class="btn" data-act="bulk" data-op="setWhoX">Pakai</button></div>`);break;
+    case'setWhoX':{const w=document.getElementById('bulkWho').value.trim();if(w)bulkOp('setWho',w);break}
+    case'setWho':bulkApply(t=>{t.who=v;t.phone=''},'{n} follow up → '+v);break;
+  }
+}
+
+/* ==================== DRAG & DROP ==================== */
+let sortLib=null;
+function loadSortable(){return sortLib||(sortLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.6/Sortable.min.js';sc.integrity='sha384-HZZ/fukV+9G8gwTNjN7zQDG0Sp7MsZy5DDN6VfY3Be7V9dvQpEpR2jF2HlyFUUjU';sc.crossOrigin='anonymous';sc.onload=res;sc.onerror=()=>{sortLib=null;rej()};document.head.appendChild(sc)}))}
+function moveIdx(a,from,to){if(from===to||from<0||to<0||from>=a.length||to>=a.length)return false;a.splice(to,0,a.splice(from,1)[0]);return true}
+const dragOpt={animation:150,forceFallback:false,onStart(){dragging=true;document.body.classList.add('dragging')},onUnchoose(){setTimeout(()=>{dragging=false;document.body.classList.remove('dragging')},50)}};
+function initSort(root){
+  if(!root)return;const els=root.querySelectorAll('[data-sort],.dz');if(!els.length)return;
+  loadSortable().then(()=>els.forEach(el=>{if(el._srt||!el.isConnected)return;el._srt=1;
+    if(el.classList.contains('dz')){
+      if(selMode)return;
+      Sortable.create(el,Object.assign({},dragOpt,{group:{name:'fu',pull:true,put:el.dataset.grp!=='Telat'},delay:280,delayOnTouchOnly:true,touchStartThreshold:6,filter:'.chk,.mini,.sel,a',preventOnFilter:false,
+        onEnd(ev){dragging=false;document.body.classList.remove('dragging');const t=taskById(ev.item.dataset.tid),g=ev.to.dataset.grp;
+          if(!t||ev.to===ev.from||!g){render();return}
+          t.due=g==='Tanpa tanggal'?'':addDays(GRP_DAYS[g]);T(t);commit('Dipindah ke '+(t.due?rel(t.due).toLowerCase():'tanpa tanggal')+': '+t.title)}}));
+    }else{
+      const kind=el.dataset.sort;
+      Sortable.create(el,Object.assign({},dragOpt,{handle:'.drag',draggable:kind==='ts'?'.tst':kind==='bst'?'.stage':'.set-item',
+        onEnd(ev){dragging=false;document.body.classList.remove('dragging');const a=ev.oldIndex,z=ev.newIndex,st=S.settings;
+          if(kind==='bst'){const b=batchById(sheet.dataset.batch);if(b&&moveIdx(b.stages,a,z)){T(b);commit('Urutan tahap diubah – '+b.nama,{quiet:true})}refreshSheet();return}
+          const arr=kind==='cats'?st.cats:kind==='ts'?st.templates[+el.dataset.t].stages:st[el.dataset.l];
+          if(arr&&moveIdx(arr,a,z)){st.u=Date.now();commit('Urutan diubah',{quiet:true})}else render()}}));
+    }
+  })).catch(()=>{});
+}
 
 function copyText(t,msg){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('✓ '+msg)).catch(()=>{prompt('Salin teks ini:',t)})}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
