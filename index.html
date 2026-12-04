@@ -245,6 +245,8 @@ function defSettings(){
     people:['Della','Konveksi','Supplier bahan'],
     pics:['Saya','Della','Konveksi'],
     konveksi:[],
+    bahan:[],
+    vendor:[],
     phones:{},
     templates:[
       {id:'t_new',name:'Produksi baru',cat:'c_prod',stages:st([['Desain',3,'Saya'],['Beli bahan',2,'Saya'],['Sampel',7,'Konveksi'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Foto',2,'Saya'],['Kirim balik',2,'Saya'],['Finalisasi size chart',1,'Saya'],['Simpan size chart di Drive',1,'Saya'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Stocking',1,'Della']])},
@@ -264,7 +266,7 @@ function load(){
 }
 function fix(s){
   s.batches=s.batches||[];s.tasks=s.tasks||[];s.log=s.log||[];s.del=s.del||{};
-  s.settings=Object.assign(defSettings(),s.settings||{});if(!s.settings.phones||typeof s.settings.phones!=='object')s.settings.phones={};
+  s.settings=Object.assign(defSettings(),s.settings||{});if(!s.settings.phones||typeof s.settings.phones!=='object')s.settings.phones={};['bahan','vendor','konveksi','people','pics'].forEach(k=>{if(!Array.isArray(s.settings[k]))s.settings[k]=[]});
   s.batches.forEach(b=>{b.stages=b.stages||[];b.photos=b.photos||[];b.stages.forEach(x=>{if(!x.id)x.id=uid()})});
   s.tasks.forEach(t=>{t.photos=t.photos||[]});
   return s;
@@ -382,7 +384,7 @@ function batchHTML(b){
   const i=curStage(b),p=progress(b),late=b.target&&diffDays(b.target)<0&&i>=0;
   return `<div class="card batch" data-act="openBatch" data-id="${b.id}">
     <div class="row1"><div style="min-width:0"><div class="nm">${esc(b.nama)}</div>
-      <div class="sub">${[b.tipeName,b.qty,b.konveksi].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="sub">${[b.tipeName,b.qty,b.konveksi].filter(Boolean).map(esc).join(' · ')}</div>${b.bahan||b.vendor?`<div class="sub">🧵 ${esc([b.bahan,b.vendor].filter(Boolean).join(' · '))}</div>`:''}</div>
       ${b.target?`<span class="pill ${i<0?'green':late?'red':dueCls(b.target)==='grey'?'grey':'amber'}">${i<0?'Selesai':'Target '+fmt(b.target)}</span>`:''}
     </div>
     <div class="bar"><b style="width:${p}%"></b></div>
@@ -501,7 +503,7 @@ function rSet(){
     h+=`</div>`});
   h+=addRow('newTpl','Template baru (mis. Pre-order)…','tplAdd');
 
-  [['people','Pilihan "Ke siapa" untuk follow up'],['pics','PIC untuk tahap produksi'],['konveksi','Daftar konveksi']].forEach(([k,label])=>{
+  [['people','Pilihan "Ke siapa" untuk follow up'],['pics','PIC untuk tahap produksi'],['konveksi','Daftar konveksi'],['bahan','Jenis bahan'],['vendor','Vendor / supplier bahan']].forEach(([k,label])=>{
     h+=`<h2 class="sec">${label}</h2>${k==='people'?'<p class="hint">Tap 📞 untuk isi nomor WhatsApp. Seret ⠿ untuk ubah urutan.</p>':''}<div class="card" data-sort="list" data-l="${k}">${st[k].map((x,i)=>{const ph=st.phones[x];return`<div class="set-item"><span class="drag" aria-hidden="true">⠿</span><span data-act="so" data-op="lRename" data-l="${k}" data-i="${i}">${esc(x)} <em>✎</em>${ph?`<span class="phone">${esc(prettyPhone(ph))}</span>`:''}</span>${ph?`<a class="wa-btn" href="${esc(waLink(ph))}" target="_blank" rel="noopener" aria-label="Chat WhatsApp">💬</a>`:''}<button class="mini" data-act="so" data-op="lPhone" data-l="${k}" data-i="${i}" aria-label="Nomor WhatsApp">📞</button>${ctl('l',`data-l="${k}" data-i="${i}"`)}</div>`}).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('new-'+k,'Tambah…','lAdd',`data-l="${k}"`)}`});
 
   h+=`<h2 class="sec">Pengingat</h2><div class="card pad"><div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
@@ -546,13 +548,15 @@ function taskForm(t,preset){
 }
 
 function batchForm(b){
-  const isNew=!b;b=b||{nama:'',qty:'',konveksi:'',target:'',note:'',driveLink:''};
+  const isNew=!b;b=b||{nama:'',qty:'',konveksi:'',bahan:'',vendor:'',target:'',note:'',driveLink:''};
   const v=k=>esc(b[k]==null?'':b[k]);
   openSheet(`<h3>${isNew?'Produksi baru':'Ubah info produksi'}<button data-act="close" aria-label="Tutup">×</button></h3>
   ${isNew?`<div class="fld"><label>Jenis</label><div class="chips">${S.settings.templates.map((t,i)=>`<button class="chip ${i===0?'on':''}" data-picktpl="${t.id}">${esc(t.name)}</button>`).join('')}</div></div>`:''}
   <div class="fld"><label>Nama model / artikel</label><input id="bNama" value="${v('nama')}" placeholder="mis. Dress Nursing Linen – Sage"></div>
   <div class="two"><div class="fld"><label>Qty / ukuran</label><input id="bQty" value="${v('qty')}" placeholder="120 pcs (S–XL)"></div>
   <div class="fld"><label>Konveksi</label><input id="bKonv" list="konvList" value="${v('konveksi')}" placeholder="nama konveksi"><datalist id="konvList">${S.settings.konveksi.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></div></div>
+  <div class="two"><div class="fld"><label>Jenis bahan</label><input id="bBahan2" list="bahanList" value="${v('bahan')}" placeholder="mis. Linen, Satin, Katun"><datalist id="bahanList">${S.settings.bahan.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></div>
+  <div class="fld"><label>Vendor bahan</label><input id="bVendor" list="vendorList" value="${v('vendor')}" placeholder="nama toko / supplier"><datalist id="vendorList">${S.settings.vendor.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></div></div>
   ${isNew?`<div class="two"><div class="fld"><label>Mulai</label><input type="date" id="bStart" value="${ymd()}"></div><div class="fld"><label>Target selesai</label><input type="date" id="bTarget"></div></div><p class="hint" id="estHint" style="margin-top:-4px"></p>`
     :`<div class="fld"><label>Target selesai</label><input type="date" id="bTarget" value="${v('target')}"></div>`}
   <div class="fld"><label>Link size chart / folder Drive (opsional)</label><input id="bDrive" value="${v('driveLink')}" placeholder="https://drive.google.com/…"></div>
@@ -573,9 +577,10 @@ function batchDetail(id){
   const rej=+b.qtyReject||0,jadi=+b.qtyJadi||0;
   openSheet(`<h3><span>${esc(b.nama)}</span><button data-act="close" aria-label="Tutup">×</button></h3>
   <div class="meta" style="margin:-6px 0 12px">
-    ${b.tipeName?`<span class="pill">${esc(b.tipeName)}</span>`:''}${b.qty?`<span class="pill grey">${esc(b.qty)}</span>`:''}${b.konveksi?`<span class="pill grey">${esc(b.konveksi)}</span>`:''}
+    ${b.tipeName?`<span class="pill">${esc(b.tipeName)}</span>`:''}${b.qty?`<span class="pill grey">${esc(b.qty)}</span>`:''}${b.konveksi?`<span class="pill grey">${esc(b.konveksi)}</span>`:''}${b.bahan?`<span class="pill grey">🧵 ${esc(b.bahan)}</span>`:''}${b.vendor?`<span class="pill grey">Vendor: ${esc(b.vendor)}</span>`:''}
     ${b.target?`<span class="pill ${i<0?'green':dueCls(b.target)}">Target ${fmt(b.target)}</span>`:''}
   </div>
+  ${b.vendor&&phoneOf(b.vendor)?`<p style="margin-bottom:10px"><a class="wa-btn" href="${esc(waLink(phoneOf(b.vendor),'Halo '+b.vendor+', mau tanya bahan '+(b.bahan||'')+' untuk '+b.nama))}" target="_blank" rel="noopener">💬 Chat vendor ${esc(b.vendor)}</a></p>`:''}
   ${b.konveksi&&phoneOf(b.konveksi)?`<p style="margin-bottom:10px"><a class="wa-btn" href="${esc(waLink(phoneOf(b.konveksi),'Halo '+b.konveksi+', mau tanya progres '+b.nama+(i>=0?' (tahap '+b.stages[i].name+')':'')))}" target="_blank" rel="noopener">💬 Chat ${esc(b.konveksi)}</a></p>`:''}
   ${b.driveLink?`<p style="margin-bottom:10px;font-size:.88rem">📁 <a class="link" href="${esc(b.driveLink)}" target="_blank" rel="noopener">Buka size chart / folder Drive</a></p>`:''}
   ${b.note?`<p class="hint" style="white-space:pre-wrap;margin-top:0">${esc(b.note)}</p>`:''}
@@ -618,7 +623,7 @@ function doSearch(v){
   const el=document.getElementById('qres');v=v.trim().toLowerCase();
   if(v.length<2){el.innerHTML='<p class="hint">Ketik minimal 2 huruf. Pencarian mencakup produksi (termasuk arsip), follow up, catatan, dan nama foto.</p>';return}
   const has=(...a)=>a.some(x=>x&&String(x).toLowerCase().includes(v));
-  const bs=S.batches.filter(b=>has(b.nama,b.qty,b.konveksi,b.note,b.tipeName,...b.stages.map(s=>s.name)));
+  const bs=S.batches.filter(b=>has(b.nama,b.qty,b.konveksi,b.bahan,b.vendor,b.note,b.tipeName,...b.stages.map(s=>s.name)));
   const ts=S.tasks.filter(t=>{const c=catById(t.cat);return has(t.title,t.note,t.who,c&&c.name)});
   const ph=[];S.batches.forEach(b=>b.photos.forEach(p=>{if(has(p.name,b.nama))ph.push(p)}));S.tasks.forEach(t=>t.photos.forEach(p=>{if(has(p.name,t.title))ph.push(p)}));
   let h='';
@@ -656,6 +661,8 @@ function settingsOp(d){
     case'lRename':{const a=st[d.l],old=a[i],v=ask('Ubah nama',old);if(!v||v===old)return;a[i]=v;if(st.phones[old]&&!st.phones[v]){st.phones[v]=st.phones[old];delete st.phones[old]}
       if(d.l==='people')S.tasks.forEach(x=>{if(x.who===old){x.who=v;T(x)}});
       if(d.l==='konveksi')S.batches.forEach(b=>{if(b.konveksi===old){b.konveksi=v;T(b)}});
+      if(d.l==='bahan')S.batches.forEach(b=>{if(b.bahan===old){b.bahan=v;T(b)}});
+      if(d.l==='vendor')S.batches.forEach(b=>{if(b.vendor===old){b.vendor=v;T(b)}});
       if(d.l==='pics')S.batches.forEach(b=>{let ch=0;b.stages.forEach(s=>{if(s.pic===old){s.pic=v;ch=1}});if(ch)T(b)}),st.templates.forEach(tp=>tp.stages.forEach(s=>{if(s.pic===old)s.pic=v}));
       msg=`"${old}" diganti jadi "${v}"`;break}
     case'lUp':mv(st[d.l],i,-1);break;case'lDn':mv(st[d.l],i,1);break;
@@ -734,9 +741,9 @@ document.addEventListener('click',e=>{
     case'delTask':{const t=taskById(el.dataset.id);if(t&&confirm('Hapus follow up ini?')){S.tasks=S.tasks.filter(x=>x!==t);tomb(t.id);closeSheet();commit('Follow up dihapus: '+t.title)}break}
     case'saveBatch':{
       const g=id=>document.getElementById(id),nama=g('bNama').value.trim();if(!nama){g('bNama').focus();return}
-      const data={nama,qty:g('bQty').value.trim(),konveksi:g('bKonv').value.trim(),target:g('bTarget').value,driveLink:g('bDrive').value.trim(),note:g('bNote').value.trim(),
+      const data={nama,qty:g('bQty').value.trim(),konveksi:g('bKonv').value.trim(),bahan:g('bBahan2').value.trim(),vendor:g('bVendor').value.trim(),target:g('bTarget').value,driveLink:g('bDrive').value.trim(),note:g('bNote').value.trim(),
         qtyJadi:num(g('bJadi').value),qtyReject:num(g('bReject').value),biayaBahan:num(g('bBahan').value),biayaJahit:num(g('bJahit').value),biayaLain:num(g('bLain').value)};
-      if(data.konveksi&&!S.settings.konveksi.includes(data.konveksi)){S.settings.konveksi.push(data.konveksi);S.settings.u=Date.now()}
+      [['konveksi','konveksi'],['bahan','bahan'],['vendor','vendor']].forEach(([f,l])=>{if(data[f]&&!S.settings[l].includes(data[f])){S.settings[l].push(data[f]);S.settings.u=Date.now()}});
       let id=el.dataset.id,msg;
       if(id){T(Object.assign(batchById(id),data));msg='Info produksi diubah: '+nama}
       else{
@@ -893,7 +900,7 @@ function download(name,text,type){const a=document.createElement('a');a.href=URL
 function exportCsv(what){
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';let rows;
   if(what==='tasks'){rows=[['Kategori','Follow up','Ke siapa','Tanggal','Status','Produksi','Catatan','Foto']].concat(sortTasks(S.tasks.slice()).map(t=>{const c=catById(t.cat),b=batchById(t.batchId);return[c?c.name:'',t.title,t.who,t.due,t.done?'Selesai':'Belum',b?b.nama:'',t.note,t.photos.map(p=>p.url).join(' ')]}))}
-  else{rows=[['Nama','Jenis','Qty','Konveksi','Mulai','Target','Tahap sekarang','Progress %','Qty jadi','Reject','Total biaya','HPP/pcs','Status','Link Drive','Foto']].concat(S.batches.map(b=>{const i=curStage(b),h=hpp(b);return[b.nama,b.tipeName,b.qty,b.konveksi,b.start,b.target,i<0?'Selesai':b.stages[i].name,progress(b),b.qtyJadi,b.qtyReject,h.biaya||'',h.per?Math.round(h.per):'',b.archived?'Arsip':'Berjalan',b.driveLink,b.photos.map(p=>p.url).join(' ')]}))}
+  else{rows=[['Nama','Jenis','Qty','Konveksi','Jenis bahan','Vendor bahan','Mulai','Target','Tahap sekarang','Progress %','Qty jadi','Reject','Total biaya','HPP/pcs','Status','Link Drive','Foto']].concat(S.batches.map(b=>{const i=curStage(b),h=hpp(b);return[b.nama,b.tipeName,b.qty,b.konveksi,b.bahan||'',b.vendor||'',b.start,b.target,i<0?'Selesai':b.stages[i].name,progress(b),b.qtyJadi,b.qtyReject,h.biaya||'',h.per?Math.round(h.per):'',b.archived?'Arsip':'Berjalan',b.driveLink,b.photos.map(p=>p.url).join(' ')]}))}
   download(`mombelly-${what==='tasks'?'follow-up':'produksi'}-${ymd()}.csv`,'sep=,\n'+rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv');
 }
 
