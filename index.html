@@ -559,7 +559,7 @@ function taskForm(t,preset){
     <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;width:auto;padding:10px 12px">📇 Kontak</button>':''}<button class="btn ghost" data-act="formWa" style="flex:0 0 auto;width:auto;padding:10px 12px;color:#1a8f4c">💬 WA</button></div>
     <p class="hint" style="margin:4px 0 0">Nomor disimpan ke kontak orang ini, jadi lain kali otomatis terisi. Tombol <b>💬 WA</b> muncul di follow up.</p></div>
   <div class="fld"><label>⏰ Jadwal kirim WA (opsional)</label>
-    <div class="chips">${[['Besok 09.00',1,'09:00'],['Besok 13.00',1,'13:00'],['Lusa 09.00',2,'09:00']].map(([l,d,h])=>`<button class="chip" data-wat="${addDays(d)}T${h}">${l}</button>`).join('')}<button class="chip" data-wat="">Hapus jadwal</button></div>
+    <div class="chips"><button class="chip" data-wat="" data-watrel="15">15 menit lagi</button><button class="chip" data-wat="" data-watrel="60">1 jam lagi</button>${[['Besok 09.00',1,'09:00'],['Besok 13.00',1,'13:00'],['Lusa 09.00',2,'09:00']].map(([l,d,h])=>`<button class="chip" data-wat="${addDays(d)}T${h}">${l}</button>`).join('')}<button class="chip" data-wat="">Hapus jadwal</button></div>
     <input type="datetime-local" id="fWaAt" style="margin-top:8px" value="${esc(t.waAt||'')}">
     <textarea id="fWaMsg" rows="3" style="margin-top:8px" placeholder="Isi pesan WA (kosongkan = otomatis: Halo …, mau follow up: …)">${esc(t.waMsg||'')}</textarea>
     <p class="hint" style="margin:4px 0 0">Di jam itu kamu diingatkan (di app + email Gmail Mombelly) dengan tombol <b>Kirim WA</b>. Tinggal tap kirim.${t.waSent?' <b>Sudah terkirim '+ago(t.waSent)+'.</b>':''}</p></div>
@@ -729,7 +729,7 @@ document.addEventListener('click',e=>{
   const f=e.target.closest('[data-pf],[data-pt],[data-ff],[data-fc],[data-fw]');
   if(f){const d=f.dataset;if(d.pf!=null)prodFilter=d.pf;if(d.pt!=null)prodType=d.pt;if(d.ff!=null)fuFilter=d.ff;if(d.fc!=null)fuCat=d.fc;if(d.fw!=null)fuWho=d.fw;render();return}
   const wl=e.target.closest('a[data-wa]');if(wl){const t=taskById(wl.dataset.wa);if(t&&t.waAt&&!t.waSent){t.waSent=Date.now();T(t);commit('WA dikirim: '+t.title,{quiet:true});refreshSheet()}return}
-  const wt=e.target.closest('[data-wat]');if(wt){document.getElementById('fWaAt').value=wt.dataset.wat;return}
+  const wt=e.target.closest('[data-wat]');if(wt){let v=wt.dataset.wat;if(wt.dataset.watrel){const d=new Date(Date.now()+(+wt.dataset.watrel)*6e4);v=ymd(d)+'T'+hhmm(d).replace('.',':')}document.getElementById('fWaAt').value=v;return}
   const p=e.target.closest('[data-pickcat],[data-pick],[data-due],[data-picktpl]');
   if(p){const d=p.dataset;
     if(d.pickcat!=null){formCat=formCat===d.pickcat?'':d.pickcat;sheet.querySelectorAll('[data-pickcat]').forEach(x=>x.classList.toggle('on',x.dataset.pickcat===formCat))}
