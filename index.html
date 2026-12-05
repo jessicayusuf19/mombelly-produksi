@@ -172,6 +172,8 @@ nav.bot .badge{position:absolute;top:0;left:calc(50% + 6px);background:var(--red
 .log span{flex:1}.log small{color:var(--sub);white-space:nowrap}
 .view{display:none}.view.on{display:block}
 .link{color:var(--brand);font-weight:600;text-decoration:none;word-break:break-all}
+.btn.wa{background:#1a8f4c;color:#fff;text-decoration:none;margin-top:8px}
+.wamsg{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:.85rem;margin-top:6px;white-space:pre-wrap}
 .mini.wa{color:#1a8f4c;border-color:#bfe6cf;background:#eaf8f0;text-decoration:none;text-align:center}
 .wa-btn{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:20px;background:#eaf8f0;color:#1a8f4c;text-decoration:none}
 .phone{font-size:.75rem;color:var(--sub);margin-left:4px}
@@ -329,7 +331,8 @@ function reminders(){
   const tasks=sortTasks(openTasks().filter(t=>t.due&&diffDays(t.due)<=0));
   const stages=stageAlerts(0),stuck=stuckBatches();
   const late=activeBatches().filter(b=>b.target&&curStage(b)>=0&&diffDays(b.target)<0);
-  return{tasks,stages,stuck,late,count:tasks.length+stages.length+stuck.length+late.filter(b=>!stuck.includes(b)).length};
+  const wa=waDueList();
+  return{tasks,stages,stuck,late,wa,count:wa.length+tasks.length+stages.length+stuck.length+late.filter(b=>!stuck.includes(b)).length};
 }
 const HAS_CONTACTS=!!(navigator.contacts&&navigator.contacts.select);
 async function pickContact(){
@@ -344,7 +347,20 @@ function prettyPhone(d){return d?(d.startsWith('62')?'0'+d.slice(2):d).replace(/
 function phoneOf(name){return name&&S.settings.phones[name]||''}
 function taskPhone(t){return t.phone||phoneOf(t.who)}
 function waLink(phone,text){return'https://wa.me/'+phone+(text?'?text='+encodeURIComponent(text):'')}
-function waTaskLink(t){const p=taskPhone(t);return p?waLink(p,'Halo'+(t.who?' '+t.who:'')+', mau follow up: '+t.title):''}
+function waDefaultMsg(t){return'Halo'+(t.who?' '+t.who:'')+', mau follow up: '+t.title}
+function waText(t){return(t.waMsg||'').trim()||waDefaultMsg(t)}
+function waTaskLink(t){const p=taskPhone(t);return p?waLink(p,waText(t)):''}
+function waTime(t){return t.waAt?new Date(t.waAt):null}
+function hhmm(d){return String(d.getHours()).padStart(2,'0')+'.'+String(d.getMinutes()).padStart(2,'0')}
+function waLabel(t){const d=waTime(t);return d?rel(ymd(d))+' '+hhmm(d):''}
+function waPending(){return S.tasks.filter(t=>!t.done&&t.waAt&&!t.waSent)}
+function waDueList(){const now=new Date();return waPending().filter(t=>waTime(t)<=now).sort((a,b)=>a.waAt.localeCompare(b.waAt))}
+function waLaterToday(){const now=new Date(),td=ymd();return waPending().filter(t=>{const d=waTime(t);return d>now&&ymd(d)===td}).sort((a,b)=>a.waAt.localeCompare(b.waAt))}
+function waCardHTML(t){const wa=waTaskLink(t);return`<div class="card pad" style="border-left:4px solid #1a8f4c"><b>${esc(t.title)}</b>
+  <div class="meta"><span class="pill red">⏰ ${esc(waLabel(t))}</span>${t.who?`<span class="pill">→ ${esc(t.who)}</span>`:''}</div>
+  <div class="wamsg">${esc(waText(t))}</div>
+  ${wa?`<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener" data-wa="${t.id}">💬 Kirim WA${t.who?' ke '+esc(t.who):''}</a>`:`<p class="hint">Nomor WA belum diisi. <a class="link" data-act="editTask" data-id="${t.id}">Isi nomor</a></p>`}
+  <div class="btnrow"><button class="btn ghost" data-act="waLater" data-n="60" data-id="${t.id}">Ingatkan 1 jam lagi</button><button class="btn ghost" data-act="waSkip" data-id="${t.id}">Tidak jadi</button></div></div>`}
 function lastCat(){try{return localStorage.getItem(LS_LASTCAT)||''}catch(e){return''}}
 function hpp(b){const biaya=(+b.biayaBahan||0)+(+b.biayaJahit||0)+(+b.biayaLain||0);const pcs=+b.qtyJadi||parseInt(b.qty)||0;return{biaya,pcs,per:biaya&&pcs?biaya/pcs:0}}
 
@@ -363,12 +379,13 @@ function taskHTML(t,ctx){
         ${t.due?`<span class="pill ${t.done?'grey':dueCls(t.due)}">${rel(t.due)}</span>`:''}
         ${catPill(t.cat)}
         ${t.who?`<span class="pill">→ ${esc(t.who)}</span>`:''}
+        ${t.waAt&&!t.done?(t.waSent?`<span class="pill green">✓ WA terkirim</span>`:`<span class="pill ${waTime(t)<=new Date()?'red':'blue'}">⏰ WA ${esc(waLabel(t))}</span>`):''}
         ${bt?`<span class="pill grey">${esc(bt.nama)}</span>`:''}
       </div>
       ${t.note?`<div class="note">${esc(t.note)}</div>`:''}
       ${thumbs(t.photos)}
     </div>
-    ${sel?'':t.done?(wa?`<div class="acts"><a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WA</a></div>`:''):`<div class="acts">${wa?`<a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener">💬 WA</a>`:''}<button class="mini" data-act="snooze" data-n="1" data-id="${t.id}">Besok</button><button class="mini" data-act="snooze" data-n="3" data-id="${t.id}">+3 hari</button></div>`}
+    ${sel?'':t.done?(wa?`<div class="acts"><a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener" data-wa="${t.id}">💬 WA</a></div>`:''):`<div class="acts">${wa?`<a class="mini wa" href="${esc(wa)}" target="_blank" rel="noopener" data-wa="${t.id}">💬 WA</a>`:''}<button class="mini" data-act="snooze" data-n="1" data-id="${t.id}">Besok</button><button class="mini" data-act="snooze" data-n="3" data-id="${t.id}">+3 hari</button></div>`}
   </div>`;
 }
 function stageAlertHTML(o){
@@ -419,6 +436,9 @@ function rToday(){
   let h='';
   if(!conn().url)h+=`<div class="card pad" style="margin-top:16px;border-color:var(--amber)"><b>⚠️ Belum tersambung ke Google Drive</b><p class="hint" style="margin:4px 0 10px">Data di perangkat ini belum sinkron dengan laptop/HP lain.</p><button class="btn" data-act="goSet">Sambungkan sekarang</button></div>`;
   else if(IS_IOS&&!IS_STANDALONE)h+=`<div class="card pad" style="margin-top:16px"><b>📲 Pasang di layar iPhone</b><p class="hint" style="margin:4px 0 0">Tap <b>Share ⬆️ → Add to Home Screen</b> dari halaman ini. Ikonnya langsung tersambung &amp; sinkron.</p></div>`;
+  const waD=waDueList(),waL=waLaterToday();
+  if(waD.length)h+=`<h2 class="sec red">💬 Waktunya kirim WA <span class="n">${waD.length}</span></h2>`+waD.map(waCardHTML).join('');
+  if(waL.length)h+=`<h2 class="sec">⏰ WA terjadwal hari ini <span class="n">${waL.length}</span></h2>`+waL.map(t=>`<div class="card task" style="--c:#1a8f4c"><div class="ico">⏰</div><div class="body" data-act="editTask" data-id="${t.id}"><div class="ttl">${hhmm(waTime(t))} · ${esc(t.title)}</div><div class="meta">${t.who?`<span class="pill">→ ${esc(t.who)}</span>`:''}</div></div></div>`).join('');
   const nLate=late.length+stLate.length,nToday=today.length+stToday.length;
   if(!nLate&&!nToday)h+=`<div class="card empty" style="margin-top:16px">🎉 Tidak ada yang jatuh tempo hari ini.</div>`;
   if(nLate)h+=`<h2 class="sec red">Telat <span class="n">${nLate}</span></h2>`+late.map(taskHTML).join('')+stLate.map(stageAlertHTML).join('');
@@ -508,7 +528,7 @@ function rSet(){
   [['people','Pilihan "Ke siapa" untuk follow up'],['pics','PIC untuk tahap produksi'],['konveksi','Daftar konveksi'],['bahan','Jenis bahan'],['vendor','Vendor / supplier bahan']].forEach(([k,label])=>{
     h+=`<h2 class="sec">${label}</h2>${k==='people'?'<p class="hint">Tap 📞 untuk isi nomor WhatsApp. Seret ⠿ untuk ubah urutan.</p>':''}<div class="card" data-sort="list" data-l="${k}">${st[k].map((x,i)=>{const ph=st.phones[x];return`<div class="set-item"><span class="drag" aria-hidden="true">⠿</span><span data-act="so" data-op="lRename" data-l="${k}" data-i="${i}">${esc(x)} <em>✎</em>${ph?`<span class="phone">${esc(prettyPhone(ph))}</span>`:''}</span>${ph?`<a class="wa-btn" href="${esc(waLink(ph))}" target="_blank" rel="noopener" aria-label="Chat WhatsApp">💬</a>`:''}<button class="mini" data-act="so" data-op="lPhone" data-l="${k}" data-i="${i}" aria-label="Nomor WhatsApp">📞</button>${ctl('l',`data-l="${k}" data-i="${i}"`)}</div>`}).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('new-'+k,'Tambah…','lAdd',`data-l="${k}"`)}`});
 
-  h+=`<h2 class="sec">Pengingat</h2><div class="card pad"><div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
+  h+=`<h2 class="sec">Pengingat</h2><div class="card pad">${window.Notification&&Notification.permission!=='granted'?`<button class="btn ghost" data-act="notifOn" style="margin-bottom:12px">🔔 Aktifkan notifikasi di perangkat ini</button>`:''}<div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
     <p class="hint" style="margin-bottom:0">Notifikasi: setiap perubahan muncul sebagai pesan singkat & tercatat di 🔔 Riwayat. Pengingat harian dikirim ke email Gmail Mombelly (muncul sebagai notifikasi Gmail di HP) setelah Drive tersambung.</p></div>`;
 
   h+=`<h2 class="sec">Simpan & cadangan data</h2><div class="card pad"><p class="hint" style="margin-top:0">Semua perubahan otomatis tersimpan${c.url?' di HP ini dan di Google Drive (plus salinan harian 30 hari terakhir)':' di perangkat ini'}.</p>
@@ -536,8 +556,13 @@ function taskForm(t,preset){
   <div class="fld"><label>Apa yang perlu di-follow up?</label><textarea id="fTitle" rows="2" placeholder="mis. Tanya Della hasil QC batch Dress Nursing">${esc(t.title)}</textarea></div>
   <div class="fld"><label>Ke siapa</label><div class="chips">${S.settings.people.map(p=>`<button class="chip ${formWho===p?'on':''}" data-pick="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     <input id="fWho" style="margin-top:8px" placeholder="atau ketik nama lain" value="${esc(formWho?'':t.who)}">
-    <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;padding:10px 12px">📇 Kontak</button>':''}<button class="btn ghost" data-act="formWa" style="flex:0 0 auto;padding:10px 12px;color:#1a8f4c">💬 WA</button></div>
+    <div class="addrow" style="margin:8px 0 0"><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="No. WhatsApp (opsional), mis. 0812…" value="${esc(prettyPhone(taskPhone(t)))}">${HAS_CONTACTS?'<button class="btn ghost" data-act="pickContact" style="flex:0 0 auto;width:auto;padding:10px 12px">📇 Kontak</button>':''}<button class="btn ghost" data-act="formWa" style="flex:0 0 auto;width:auto;padding:10px 12px;color:#1a8f4c">💬 WA</button></div>
     <p class="hint" style="margin:4px 0 0">Nomor disimpan ke kontak orang ini, jadi lain kali otomatis terisi. Tombol <b>💬 WA</b> muncul di follow up.</p></div>
+  <div class="fld"><label>⏰ Jadwal kirim WA (opsional)</label>
+    <div class="chips">${[['Besok 09.00',1,'09:00'],['Besok 13.00',1,'13:00'],['Lusa 09.00',2,'09:00']].map(([l,d,h])=>`<button class="chip" data-wat="${addDays(d)}T${h}">${l}</button>`).join('')}<button class="chip" data-wat="">Hapus jadwal</button></div>
+    <input type="datetime-local" id="fWaAt" style="margin-top:8px" value="${esc(t.waAt||'')}">
+    <textarea id="fWaMsg" rows="3" style="margin-top:8px" placeholder="Isi pesan WA (kosongkan = otomatis: Halo …, mau follow up: …)">${esc(t.waMsg||'')}</textarea>
+    <p class="hint" style="margin:4px 0 0">Di jam itu kamu diingatkan (di app + email Gmail Mombelly) dengan tombol <b>Kirim WA</b>. Tinggal tap kirim.${t.waSent?' <b>Sudah terkirim '+ago(t.waSent)+'.</b>':''}</p></div>
   <div class="fld"><label>Kapan</label><div class="chips">${[['Hari ini',0],['Besok',1],['+3 hari',3],['+1 minggu',7]].map(([l,n])=>`<button class="chip ${t.due===addDays(n)?'on':''}" data-due="${addDays(n)}">${l}</button>`).join('')}</div>
     <input type="date" id="fDue" style="margin-top:8px" value="${esc(t.due||'')}"></div>
   <div class="fld"><label>Terkait produksi (opsional)</label><select id="fBatch"><option value="">—</option>${S.batches.filter(b=>!b.archived||b.id===t.batchId).map(b=>`<option value="${b.id}" ${b.id===t.batchId?'selected':''}>${esc(b.nama)}</option>`).join('')}</select></div>
@@ -611,7 +636,7 @@ function openNotif(){
   const r=reminders();
   openSheet(`<h3>Notifikasi<button data-act="close" aria-label="Tutup">×</button></h3>
   <h2 class="sec ${r.count?'red':''}" style="margin-top:0">Perlu perhatian <span class="n">${r.count}</span></h2>
-  ${r.count?r.tasks.map(taskHTML).join('')+r.stages.map(stageAlertHTML).join('')+r.stuck.map(stuckHTML).join('')+r.late.filter(b=>!r.stuck.includes(b)).map(batchHTML).join(''):'<p class="hint">Semua aman 🎉</p>'}
+  ${r.count?r.wa.map(waCardHTML).join('')+r.tasks.map(taskHTML).join('')+r.stages.map(stageAlertHTML).join('')+r.stuck.map(stuckHTML).join('')+r.late.filter(b=>!r.stuck.includes(b)).map(batchHTML).join(''):'<p class="hint">Semua aman 🎉</p>'}
   <h2 class="sec">Riwayat update</h2>
   <div class="card">${S.log.slice(0,60).map(l=>`<div class="log"><span>${esc(l.msg)}</span><small>${ago(l.u)}</small></div>`).join('')||'<div class="empty">Belum ada perubahan.</div>'}</div>`);
 }
@@ -703,6 +728,8 @@ document.addEventListener('click',e=>{
   if(nb){goView(nb.dataset.v,0);return}
   const f=e.target.closest('[data-pf],[data-pt],[data-ff],[data-fc],[data-fw]');
   if(f){const d=f.dataset;if(d.pf!=null)prodFilter=d.pf;if(d.pt!=null)prodType=d.pt;if(d.ff!=null)fuFilter=d.ff;if(d.fc!=null)fuCat=d.fc;if(d.fw!=null)fuWho=d.fw;render();return}
+  const wl=e.target.closest('a[data-wa]');if(wl){const t=taskById(wl.dataset.wa);if(t&&t.waAt&&!t.waSent){t.waSent=Date.now();T(t);commit('WA dikirim: '+t.title,{quiet:true});refreshSheet()}return}
+  const wt=e.target.closest('[data-wat]');if(wt){document.getElementById('fWaAt').value=wt.dataset.wat;return}
   const p=e.target.closest('[data-pickcat],[data-pick],[data-due],[data-picktpl]');
   if(p){const d=p.dataset;
     if(d.pickcat!=null){formCat=formCat===d.pickcat?'':d.pickcat;sheet.querySelectorAll('[data-pickcat]').forEach(x=>x.classList.toggle('on',x.dataset.pickcat===formCat))}
@@ -720,6 +747,9 @@ document.addEventListener('click',e=>{
     case'close':closeSheet();break;
     case'pickContact':pickContact();break;
     case'goSet':goView('set',0);break;
+    case'waLater':{const t=taskById(el.dataset.id);if(t){const d=new Date(Date.now()+(+el.dataset.n||60)*6e4);t.waAt=ymd(d)+'T'+hhmm(d).replace('.',':');t.waSent=0;T(t);commit('WA diingatkan lagi jam '+hhmm(d)+': '+t.title);if(sheet.querySelector('.wamsg'))openNotif()}break}
+    case'waSkip':{const t=taskById(el.dataset.id);if(t){t.waAt='';t.waSent=0;T(t);commit('Jadwal WA dibatalkan: '+t.title);if(sheet.querySelector('.wamsg'))openNotif()}break}
+    case'notifOn':if(window.Notification)Notification.requestPermission().then(p=>{toast(p==='granted'?'✓ Notifikasi aktif di perangkat ini':'Notifikasi ditolak browser');render()});break;
     case'formWa':{const ph=normPhone(document.getElementById('fPhone').value);if(!ph){toast('Isi nomor WhatsApp dulu');document.getElementById('fPhone').focus();break}
       const who=document.getElementById('fWho').value.trim()||formWho,ttl=document.getElementById('fTitle').value.trim();
       window.open(waLink(ph,'Halo'+(who?' '+who:'')+(ttl?', mau follow up: '+ttl:'')),'_blank');break}
@@ -735,6 +765,9 @@ document.addEventListener('click',e=>{
       const rawPh=document.getElementById('fPhone').value.trim(),ph=normPhone(rawPh);
       if(rawPh&&!ph){alert('Nomor WhatsApp belum benar. Contoh: 0812 3456 7890');document.getElementById('fPhone').focus();return}
       data.phone='';
+      data.waAt=document.getElementById('fWaAt').value||'';data.waMsg=document.getElementById('fWaMsg').value.trim();
+      if(data.waAt&&!ph&&!phoneOf(data.who)){alert('Isi nomor WhatsApp dulu supaya jadwal WA bisa dipakai.');document.getElementById('fPhone').focus();return}
+      {const old=el.dataset.id&&taskById(el.dataset.id);data.waSent=old&&old.waAt===data.waAt?(old.waSent||0):0}
       if(ph){if(data.who){const st=S.settings;if(st.phones[data.who]!==ph||!st.people.includes(data.who)){st.phones[data.who]=ph;if(!st.people.includes(data.who))st.people.push(data.who);st.u=Date.now()}}else data.phone=ph}
       try{localStorage.setItem(LS_LASTCAT,formCat)}catch(_){}
       const id=el.dataset.id,back=sheet._backTo;
@@ -1021,9 +1054,19 @@ async function showQr(){
   try{await loadQrLib();const box=document.getElementById('qrBox');if(!box)return;box.innerHTML='';new QRCode(box,{text:connectLink(),width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}
   catch(e){const box=document.getElementById('qrBox');if(box)box.innerHTML='<span class="hint">'+esc(e.message)+'</span>'}
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();sync()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();sync();setTimeout(checkWa,500)}});
 window.addEventListener('online',()=>sync());
 setInterval(()=>{if(!document.hidden)sync()},20000);
+/* pengingat WA terjadwal saat app terbuka */
+const waNotified=new Set();
+function checkWa(){
+  const due=waDueList().filter(t=>!waNotified.has(t.id+t.waAt));if(!due.length)return;
+  due.forEach(t=>waNotified.add(t.id+t.waAt));render();
+  const t=due[0],wa=waTaskLink(t);
+  toast('⏰ Waktunya WA'+(t.who?' ke '+t.who:'')+': '+t.title,wa?'Kirim WA':'Lihat',()=>{if(wa){t.waSent=Date.now();T(t);commit('WA dikirim: '+t.title,{quiet:true});window.open(wa,'_blank')}else goView('today',0)},30000);
+  try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification('⏰ Waktunya kirim WA',{body:(t.who?t.who+': ':'')+t.title,tag:'wa-'+t.id});n.onclick=()=>{window.focus();goView('today',0);n.close()}}}catch(e){}
+}
+setInterval(checkWa,30000);setTimeout(checkWa,1500);
 render();
 if(conn().url)sync();
 </script>
