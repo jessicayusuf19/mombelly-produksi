@@ -250,6 +250,7 @@ function defSettings(){
     bahan:[],
     vendor:[],
     phones:{},
+    ntfyTopic:'',
     templates:[
       {id:'t_new',name:'Produksi baru',cat:'c_prod',stages:st([['Desain',3,'Saya'],['Beli bahan',2,'Saya'],['Sampel',7,'Konveksi'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Foto',2,'Saya'],['Kirim balik',2,'Saya'],['Finalisasi size chart',1,'Saya'],['Simpan size chart di Drive',1,'Saya'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Stocking',1,'Della']])},
       {id:'t_restock',name:'Restock',cat:'c_prod',stages:st([['Cek stok di Della',1,'Della'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Kirim balik',2,'Konveksi'],['Stocking',1,'Della']])},
@@ -528,6 +529,19 @@ function rSet(){
   [['people','Pilihan "Ke siapa" untuk follow up'],['pics','PIC untuk tahap produksi'],['konveksi','Daftar konveksi'],['bahan','Jenis bahan'],['vendor','Vendor / supplier bahan']].forEach(([k,label])=>{
     h+=`<h2 class="sec">${label}</h2>${k==='people'?'<p class="hint">Tap 📞 untuk isi nomor WhatsApp. Seret ⠿ untuk ubah urutan.</p>':''}<div class="card" data-sort="list" data-l="${k}">${st[k].map((x,i)=>{const ph=st.phones[x];return`<div class="set-item"><span class="drag" aria-hidden="true">⠿</span><span data-act="so" data-op="lRename" data-l="${k}" data-i="${i}">${esc(x)} <em>✎</em>${ph?`<span class="phone">${esc(prettyPhone(ph))}</span>`:''}</span>${ph?`<a class="wa-btn" href="${esc(waLink(ph))}" target="_blank" rel="noopener" aria-label="Chat WhatsApp">💬</a>`:''}<button class="mini" data-act="so" data-op="lPhone" data-l="${k}" data-i="${i}" aria-label="Nomor WhatsApp">📞</button>${ctl('l',`data-l="${k}" data-i="${i}"`)}</div>`}).join('')||'<div class="empty">Kosong</div>'}</div>${addRow('new-'+k,'Tambah…','lAdd',`data-l="${k}"`)}`});
 
+  {const tp=st.ntfyTopic;
+  h+=`<h2 class="sec">📲 Notifikasi HP · pengingat jadwal WA</h2><div class="card pad">`+(!tp?
+    `<p class="hint" style="margin-top:0">Pengingat jadwal WA muncul sebagai <b>notifikasi di HP</b> (walau app tertutup). Tap notifikasinya → WhatsApp langsung terbuka ke orangnya.</p><button class="btn" data-act="ntfyOn">Aktifkan notifikasi HP</button>`:
+    `<p class="ok" style="margin-bottom:6px">✅ Aktif</p>
+     <p class="hint" style="margin-top:0">Pasang sekali di HP:</p>
+     <ol class="hint" style="padding-left:18px;margin:0 0 10px">
+       <li>Install aplikasi <b>ntfy</b> (gratis): <a class="link" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a> · <a class="link" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a></li>
+       <li>Buka ntfy → izinkan notifikasi (<b>Allow</b>) → tap <b>+</b></li>
+       <li>Di kolom <b>Topic</b> isi nama topik di bawah (tombol Salin) → tap <b>Subscribe</b></li>
+       <li>Tap <b>Kirim notifikasi tes</b> di bawah → notifikasi harus muncul di HP</li>
+     </ol>
+     <div class="fld"><label>Nama topik (rahasia, seperti password)</label><div class="addrow" style="margin:0"><input readonly value="${esc(tp)}" id="ntfyTopicBox"><button class="btn ghost" data-act="ntfyCopy" style="flex:0 0 auto;width:auto;padding:10px 12px">Salin</button></div></div>
+     <div class="btnrow"><button class="btn" data-act="ntfyTest">Kirim notifikasi tes</button><button class="btn ghost" data-act="ntfyOff">Matikan</button></div>`)+`</div>`;}
   h+=`<h2 class="sec">Pengingat</h2><div class="card pad">${window.Notification&&Notification.permission!=='granted'?`<button class="btn ghost" data-act="notifOn" style="margin-bottom:12px">🔔 Aktifkan notifikasi di perangkat ini</button>`:''}<div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
     <p class="hint" style="margin-bottom:0">Notifikasi: setiap perubahan muncul sebagai pesan singkat & tercatat di 🔔 Riwayat. Pengingat harian dikirim ke email Gmail Mombelly (muncul sebagai notifikasi Gmail di HP) setelah Drive tersambung.</p></div>`;
 
@@ -562,7 +576,7 @@ function taskForm(t,preset){
     <div class="chips"><button class="chip" data-wat="" data-watrel="15">15 menit lagi</button><button class="chip" data-wat="" data-watrel="60">1 jam lagi</button>${[['Besok 09.00',1,'09:00'],['Besok 13.00',1,'13:00'],['Lusa 09.00',2,'09:00']].map(([l,d,h])=>`<button class="chip" data-wat="${addDays(d)}T${h}">${l}</button>`).join('')}<button class="chip" data-wat="">Hapus jadwal</button></div>
     <input type="datetime-local" id="fWaAt" style="margin-top:8px" value="${esc(t.waAt||'')}">
     <textarea id="fWaMsg" rows="3" style="margin-top:8px" placeholder="Isi pesan WA (kosongkan = otomatis: Halo …, mau follow up: …)">${esc(t.waMsg||'')}</textarea>
-    <p class="hint" style="margin:4px 0 0">Di jam itu kamu diingatkan (di app + email Gmail Mombelly) dengan tombol <b>Kirim WA</b>. Tinggal tap kirim.${t.waSent?' <b>Sudah terkirim '+ago(t.waSent)+'.</b>':''}</p></div>
+    <p class="hint" style="margin:4px 0 0">Di jam itu kamu diingatkan (di app + notifikasi HP) dengan tombol <b>Kirim WA</b>. Tinggal tap kirim.${t.waSent?' <b>Sudah terkirim '+ago(t.waSent)+'.</b>':''}</p></div>
   <div class="fld"><label>Kapan</label><div class="chips">${[['Hari ini',0],['Besok',1],['+3 hari',3],['+1 minggu',7]].map(([l,n])=>`<button class="chip ${t.due===addDays(n)?'on':''}" data-due="${addDays(n)}">${l}</button>`).join('')}</div>
     <input type="date" id="fDue" style="margin-top:8px" value="${esc(t.due||'')}"></div>
   <div class="fld"><label>Terkait produksi (opsional)</label><select id="fBatch"><option value="">—</option>${S.batches.filter(b=>!b.archived||b.id===t.batchId).map(b=>`<option value="${b.id}" ${b.id===t.batchId?'selected':''}>${esc(b.nama)}</option>`).join('')}</select></div>
@@ -747,6 +761,10 @@ document.addEventListener('click',e=>{
     case'close':closeSheet();break;
     case'pickContact':pickContact();break;
     case'goSet':goView('set',0);break;
+    case'ntfyOn':{const r=crypto.getRandomValues(new Uint8Array(12));S.settings.ntfyTopic='mombelly-'+[...r].map(b=>b.toString(16).padStart(2,'0')).join('');S.settings.u=Date.now();commit('Notifikasi HP diaktifkan');break}
+    case'ntfyOff':if(confirm('Matikan notifikasi HP? Pengingat jadwal WA tidak akan dikirim ke HP lagi.')){S.settings.ntfyTopic='';S.settings.u=Date.now();commit('Notifikasi HP dimatikan')}break;
+    case'ntfyCopy':copyText(S.settings.ntfyTopic,'Nama topik disalin');break;
+    case'ntfyTest':fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:S.settings.ntfyTopic,title:'✅ Tes Mombelly Produksi',message:'Notifikasi HP sudah jalan. Pengingat jadwal WA akan muncul seperti ini.',priority:4,tags:['tada']})}).then(r=>toast(r.ok?'✓ Tes terkirim – cek HP kamu':'Gagal kirim tes')).catch(()=>toast('Gagal kirim tes – cek internet'));break;
     case'waLater':{const t=taskById(el.dataset.id);if(t){const d=new Date(Date.now()+(+el.dataset.n||60)*6e4);t.waAt=ymd(d)+'T'+hhmm(d).replace('.',':');t.waSent=0;T(t);commit('WA diingatkan lagi jam '+hhmm(d)+': '+t.title);if(sheet.querySelector('.wamsg'))openNotif()}break}
     case'waSkip':{const t=taskById(el.dataset.id);if(t){t.waAt='';t.waSent=0;T(t);commit('Jadwal WA dibatalkan: '+t.title);if(sheet.querySelector('.wamsg'))openNotif()}break}
     case'notifOn':if(window.Notification)Notification.requestPermission().then(p=>{toast(p==='granted'?'✓ Notifikasi aktif di perangkat ini':'Notifikasi ditolak browser');render()});break;
