@@ -257,6 +257,7 @@ function defSettings(){
     vendor:[],
     phones:{},
     ntfyTopic:'',
+    ntfyToken:'',
     templates:[
       {id:'t_new',name:'Produksi baru',cat:'c_prod',stages:st([['Desain',3,'Saya'],['Beli bahan',2,'Saya'],['Sampel',7,'Konveksi'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Foto',2,'Saya'],['Kirim balik',2,'Saya'],['Finalisasi size chart',1,'Saya'],['Simpan size chart di Drive',1,'Saya'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Stocking',1,'Della']])},
       {id:'t_restock',name:'Restock',cat:'c_prod',stages:st([['Cek stok di Della',1,'Della'],['Order bahan roll',3,'Saya'],['Cek jadwal produksi',1,'Saya'],['Kirim ke konveksi',1,'Saya'],['Jahit',14,'Konveksi'],['QC',2,'Della'],['Kirim balik',2,'Konveksi'],['Stocking',1,'Della']])},
@@ -369,7 +370,10 @@ function normPhone(x){let d=String(x||'').replace(/[^\d+]/g,'');if(!d)return'';d
 function prettyPhone(d){return d?(d.startsWith('62')?'0'+d.slice(2):d).replace(/(\d{4})(?=\d)/g,'$1-'):''}
 function phoneOf(name){return name&&S.settings.phones[name]||''}
 function taskPhone(t){return t.phone||phoneOf(t.who)}
-function waLink(phone,text){return'https://wa.me/'+phone+(text?'?text='+encodeURIComponent(text):'')}
+const IS_MOBILE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* HP: buka app WhatsApp langsung ke chat orangnya; laptop: wa.me */
+function waLink(phone,text){return IS_MOBILE?'whatsapp://send?phone='+phone+(text?'&text='+encodeURIComponent(text):''):'https://wa.me/'+phone+(text?'?text='+encodeURIComponent(text):'')}
+function openWa(url){if(url.indexOf('whatsapp:')===0)location.href=url;else window.open(url,'_blank')}
 function waDefaultMsg(t){return'Halo'+(t.who?' '+t.who:'')+', mau follow up: '+t.title}
 function waText(t){return(t.waMsg||'').trim()||waDefaultMsg(t)}
 function waTaskLink(t){const p=taskPhone(t);return p?waLink(p,waText(t)):''}
@@ -578,6 +582,7 @@ function rSet(){
        <li>Tap <b>Kirim notifikasi tes</b> di bawah → notifikasi harus muncul di HP</li>
      </ol>
      <div class="fld"><label>Nama topik (rahasia, seperti password)</label><div class="addrow" style="margin:0"><input readonly value="${esc(tp)}" id="ntfyTopicBox"><button class="btn ghost" data-act="ntfyCopy" style="flex:0 0 auto;width:auto;padding:10px 12px">Salin</button></div></div>
+     <div class="fld"><label>Kode akses ntfy (dari akun ntfy.sh, diawali tk_)</label><input id="ntfyTokBox" value="${esc(st.ntfyToken||'')}" placeholder="tk_…" autocomplete="off" autocapitalize="off" spellcheck="false" data-chg="ntfyToken"><p class="hint" style="margin:4px 0 0">Wajib diisi supaya server bisa mengirim notifikasi (server Google kena batas kuota tanpa kode ini).</p></div>
      <div class="btnrow"><button class="btn" data-act="ntfyTest">Kirim notifikasi tes</button><button class="btn ghost" data-act="ntfyOff">Matikan</button></div>`)+`</div>`;}
   h+=`<h2 class="sec">Pengingat</h2><div class="card pad">${window.Notification&&Notification.permission!=='granted'?`<button class="btn ghost" data-act="notifOn" style="margin-bottom:12px">🔔 Aktifkan notifikasi di perangkat ini</button>`:''}<div class="fld" style="margin:0"><label>Tandai "macet" kalau produksi tidak ada progres selama</label><div class="addrow" style="margin:0;align-items:center"><input type="number" min="1" inputmode="numeric" value="${+st.stuckDays||5}" data-chg="stuckDays" style="width:90px"><span>hari</span></div></div>
     <p class="hint" style="margin-bottom:0">Notifikasi: setiap perubahan muncul sebagai pesan singkat & tercatat di 🔔 Riwayat. Pengingat harian dikirim ke email Gmail Mombelly (muncul sebagai notifikasi Gmail di HP) setelah Drive tersambung.</p></div>`;
@@ -683,6 +688,7 @@ function batchDetail(id){
     ${b.tipeName?`<span class="pill">${esc(b.tipeName)}</span>`:''}${b.qty?`<span class="pill grey">${esc(b.qty)}</span>`:''}${b.konveksi?`<span class="pill grey">${esc(b.konveksi)}</span>`:''}${b.bahan?`<span class="pill grey">🧵 ${esc(b.bahan)}</span>`:''}${b.vendor?`<span class="pill grey">Vendor: ${esc(b.vendor)}</span>`:''}
     ${b.target?`<span class="pill ${i<0?'green':dueCls(b.target)}">Target ${fmt(b.target)}</span>`:''}
   </div>
+  <div class="fld" style="margin:0 0 12px"><label>🎯 Target selesai produksi</label><div class="addrow" style="margin:0"><input type="date" value="${esc(b.target||'')}" data-chg="bTarget" aria-label="Target selesai">${b.target?'<button class="btn ghost" data-act="clrTarget" style="flex:0 0 auto;width:auto;padding:10px 12px">Hapus</button>':''}</div></div>
   ${b.vendor&&phoneOf(b.vendor)?`<p style="margin-bottom:10px"><a class="wa-btn" href="${esc(waLink(phoneOf(b.vendor),'Halo '+b.vendor+', mau tanya bahan '+(b.bahan||'')+' untuk '+b.nama))}" target="_blank" rel="noopener">💬 Chat vendor ${esc(b.vendor)}</a></p>`:''}
   ${b.konveksi&&phoneOf(b.konveksi)?`<p style="margin-bottom:10px"><a class="wa-btn" href="${esc(waLink(phoneOf(b.konveksi),'Halo '+b.konveksi+', mau tanya progres '+b.nama+(i>=0?' (tahap '+b.stages[i].name+')':'')))}" target="_blank" rel="noopener">💬 Chat ${esc(b.konveksi)}</a></p>`:''}
   ${b.driveLink?`<p style="margin-bottom:10px;font-size:.88rem">📁 <a class="link" href="${esc(b.driveLink)}" target="_blank" rel="noopener">Buka size chart / folder Drive</a></p>`:''}
@@ -799,6 +805,7 @@ function taskAct(act,id,el){
   }else if(act==='editTask'){const back=sheet.dataset.batch;taskForm(t);if(back)sheet._backTo=back}
 }
 
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="whatsapp:"]');if(a){e.preventDefault();setTimeout(()=>{location.href=a.getAttribute('href')},0)}},true);
 document.addEventListener('click',e=>{
   const nb=e.target.closest('nav.bot button');
   if(nb){goView(nb.dataset.v,0);return}
@@ -830,6 +837,7 @@ document.addEventListener('click',e=>{
     case'pickContact':pickContact();break;
     case'goSet':goView('set',0);break;
     case'goDaily':goView('daily',0);break;
+    case'clrTarget':if(b){b.target='';T(b);commit('Target '+b.nama+': dihapus');refreshSheet()}break;
     case'dEdit':{e.stopPropagation();const d=dailyById(el.dataset.id);if(d)dailyForm(d);break}
     case'dToggle':{e.stopPropagation();const d=dailyById(el.dataset.id);if(!d)break;const inForm=!!sheet.querySelector('#dTitle');const was=dDone(d);d.doneOn=was?'':ymd();T(d);commit((was?'Dibuka lagi: ':'Selesai: ')+d.title,{quiet:true});if(inForm)closeSheet();
       if(!was)toast('✓ Selesai: '+d.title,'Batal',()=>{d.doneOn='';T(d);commit('Dibuka lagi: '+d.title,{quiet:true})});break}
@@ -850,7 +858,7 @@ document.addEventListener('click',e=>{
     case'notifOn':if(window.Notification)Notification.requestPermission().then(p=>{toast(p==='granted'?'✓ Notifikasi aktif di perangkat ini':'Notifikasi ditolak browser');render()});break;
     case'formWa':{const ph=normPhone(document.getElementById('fPhone').value);if(!ph){toast('Isi nomor WhatsApp dulu');document.getElementById('fPhone').focus();break}
       const who=document.getElementById('fWho').value.trim()||formWho,ttl=document.getElementById('fTitle').value.trim();
-      window.open(waLink(ph,'Halo'+(who?' '+who:'')+(ttl?', mau follow up: '+ttl:'')),'_blank');break}
+      openWa(waLink(ph,'Halo'+(who?' '+who:'')+(ttl?', mau follow up: '+ttl:'')));break}
     case'selToggle':selMode=!selMode;selIds.clear();render();if(selMode)toast('Tap follow up yang mau dipilih');break;
     case'bulk':bulkOp(el.dataset.op,el.dataset.v);break;
     case'so':settingsOp(el.dataset);break;
@@ -924,17 +932,19 @@ document.addEventListener('change',e=>{
   if(e.target.id==='impFile'&&e.target.files[0]){
     const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.v||!Array.isArray(x.tasks))throw 0;
       if(confirm('Ganti semua data dengan isi backup ini?')){const now=Date.now(),old=S;S=fix(x.v===1?migrate(x):x);
-        old.batches.concat(old.tasks).forEach(o=>{if(!S.batches.some(b=>b.id===o.id)&&!S.tasks.some(t=>t.id===o.id))S.del[o.id]=now});
-        S.batches.concat(S.tasks).forEach(o=>o.u=now);S.settings.u=now;commit('Backup dipulihkan')}}catch(_){alert('File backup tidak valid.')}};
+        old.batches.concat(old.tasks,old.daily||[]).forEach(o=>{if(!S.batches.some(b=>b.id===o.id)&&!S.tasks.some(t=>t.id===o.id)&&!S.daily.some(t=>t.id===o.id))S.del[o.id]=now});
+        S.batches.concat(S.tasks,S.daily).forEach(o=>o.u=now);S.settings.u=now;commit('Backup dipulihkan')}}catch(_){alert('File backup tidak valid.')}};
     r.readAsText(e.target.files[0]);e.target.value='';return}
   if(e.target.id==='photoInput'){uploadPhotos([...e.target.files]);e.target.value='';return}
   if(!d.chg)return;
   const st=S.settings,v=e.target.value,bid=sheet.dataset.batch,b=bid&&batchById(bid);
   switch(d.chg){
+    case'ntfyToken':st.ntfyToken=v.trim();break;
     case'tplCat':st.templates[+d.t].cat=v;break;
     case'tsDays':st.templates[+d.t].stages[+d.k].days=Math.max(0,parseInt(v)||0);break;
     case'tsPic':st.templates[+d.t].stages[+d.k].pic=v;break;
     case'stuckDays':st.stuckDays=Math.max(1,parseInt(v)||5);break;
+    case'bTarget':b.target=v;T(b);commit('Target '+b.nama+': '+(v?fmt(v):'dihapus'));refreshSheet();return;
     case'stDue':b.stages[+d.k].due=v;T(b);commit('Tenggat '+b.stages[+d.k].name+' – '+b.nama+': '+(v?fmt(v):'dihapus'));return;
     case'stPic':b.stages[+d.k].pic=v;T(b);commit('PIC '+b.stages[+d.k].name+': '+(v||'—'));return;
     default:return;
@@ -1161,7 +1171,7 @@ function checkWa(){
   const due=waDueList().filter(t=>!waNotified.has(t.id+t.waAt));if(!due.length)return;
   due.forEach(t=>waNotified.add(t.id+t.waAt));render();
   const t=due[0],wa=waTaskLink(t);
-  toast('⏰ Waktunya WA'+(t.who?' ke '+t.who:'')+': '+t.title,wa?'Kirim WA':'Lihat',()=>{if(wa){t.waSent=Date.now();T(t);commit('WA dikirim: '+t.title,{quiet:true});window.open(wa,'_blank')}else goView('today',0)},30000);
+  toast('⏰ Waktunya WA'+(t.who?' ke '+t.who:'')+': '+t.title,wa?'Kirim WA':'Lihat',()=>{if(wa){t.waSent=Date.now();T(t);commit('WA dikirim: '+t.title,{quiet:true});openWa(wa)}else goView('today',0)},30000);
   try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification('⏰ Waktunya kirim WA',{body:(t.who?t.who+': ':'')+t.title,tag:'wa-'+t.id});n.onclick=()=>{window.focus();goView('today',0);n.close()}}}catch(e){}
 }
 const dNotified=new Set();
